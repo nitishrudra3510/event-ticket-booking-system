@@ -6,6 +6,7 @@ dist/
 build/
 coverage/
 .next/
+backend/src/generated/
 
 # Environment files and secrets
 .env

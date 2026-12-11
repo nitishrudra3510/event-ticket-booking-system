@@ -1,0 +1,78 @@
+import express, { type ErrorRequestHandler, type Express } from "express";
+import { createAuthRouter } from "./auth/auth.routes";
+import type { AuthService } from "./auth/auth.service";
+import { createBookingRouter } from "./bookings/booking.routes";
+import type { BookingServiceContract } from "./bookings/booking.types";
+import { createEventRouter } from "./events/event.routes";
+import type { EventServiceContract } from "./events/event.types";
+import { sendApiError } from "./http/api-error";
+import { createCorsMiddleware } from "./http/cors";
+
+export interface AppOptions {
+  events?: {
+    service: EventServiceContract;
+    jwtSecret: string;
+  };
+  bookings?: {
+    service: BookingServiceContract;
+    jwtSecret: string;
+  };
+}
+
+function isMalformedJson(error: unknown): boolean {
+  return (
+    error instanceof SyntaxError &&
+    "status" in error &&
+    error.status === 400 &&
+    "body" in error
+  );
+}
+
+export function createApp(
+  authService: AuthService,
+  options: AppOptions = {}
+): Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(createCorsMiddleware());
+  app.use(express.json({ limit: "10kb" }));
+  app.use("/api/auth", createAuthRouter(authService));
+  if (options.events) {
+    app.use(
+      "/api/events",
+      createEventRouter(options.events.service, options.events.jwtSecret)
+    );
+  }
+  if (options.bookings) {
+    app.use(
+      "/api/bookings",
+      createBookingRouter(
+        options.bookings.service,
+        options.bookings.jwtSecret
+      )
+    );
+  }
+
+  const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+
+    if (isMalformedJson(error)) {
+      sendApiError(res, 400, "INVALID_JSON", "Request body must be valid JSON");
+      return;
+    }
+
+    console.error("Unhandled request error", error);
+    sendApiError(
+      res,
+      500,
+      "INTERNAL_SERVER_ERROR",
+      "An unexpected error occurred"
+    );
+  };
+  app.use(errorHandler);
+
+  return app;
+}
