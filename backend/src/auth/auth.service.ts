@@ -7,8 +7,7 @@ import type {
   UserRecord,
   UserRepository
 } from "./auth.types";
-
-const passwordSaltRounds = 12;
+import { hashPassword } from "./password";
 
 export class EmailAlreadyRegisteredError extends Error {
   constructor() {
@@ -59,7 +58,7 @@ export class AuthService {
       throw new EmailAlreadyRegisteredError();
     }
 
-    const passwordHash = await bcrypt.hash(input.password, passwordSaltRounds);
+    const passwordHash = await hashPassword(input.password);
 
     try {
       const user = await this.users.create({

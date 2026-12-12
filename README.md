@@ -118,6 +118,17 @@ The checked-in migrations create and evolve the `User`, `Event`, and `Booking`
 tables and their related enums and constraints. Use `migrate dev` for a local
 development database; do not reset a database containing data you need.
 
+### Bootstrap the first administrator
+
+The backend has an operator-only bootstrap command; it is not a public API
+endpoint. After generating Prisma and building the backend, run
+`npm run admin:bootstrap` from `backend/` with `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` securely supplied as environment variables. The command uses
+the registration password rules and bcrypt hashing, creates an `ADMIN` only
+when that email is absent, and leaves any existing account unchanged. It never
+prints the password. Do not put credentials directly in a command or commit
+them to an environment file.
+
 ## Install and run
 
 Install the applications independently:
