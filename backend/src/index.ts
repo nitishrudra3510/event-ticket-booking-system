@@ -35,9 +35,10 @@ const app = createApp(authService, {
   bookings: { service: bookingService, jwtSecret }
 });
 const port = Number(process.env.PORT ?? 5000);
+const host = "0.0.0.0";
 
-const server = app.listen(port, () => {
-  console.log(`Backend listening on port ${port}`);
+const server = app.listen(port, host, () => {
+  console.log(`Backend listening on ${host}:${port}`);
 });
 
 async function shutdown(): Promise<void> {
