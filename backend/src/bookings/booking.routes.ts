@@ -12,7 +12,9 @@ export function createBookingRouter(
   const authenticate = createAuthenticateToken(jwtSecret);
 
   router.use(authenticate);
+  router.post("/:eventId/book", controller.createForEvent);
   router.post("/", controller.create);
+  router.get("/me", controller.listMine);
   router.get("/", controller.listMine);
   router.post("/:id/cancel", controller.cancel);
 
