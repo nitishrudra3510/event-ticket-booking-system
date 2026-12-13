@@ -1,45 +1,44 @@
 # Submission Readiness Checklist
 
-## Project and setup
+## Assignment implementation
 
-- [x] Backend and frontend source are organized as separate applications.
-- [x] `README.md` documents the stack, setup, environment, migrations, scripts,
-  API routes, and authentication/booking rules.
-- [x] `backend/.env.example` contains placeholders rather than working
-  credentials.
-- [x] `backend/.env` is ignored by Git and is not tracked.
-- [x] Prisma schema and checked-in migrations are present.
-- [x] Backend and frontend automated tests, type checks, and production builds
-  passed in the Step 9 rerun; see [`TEST_REPORT.md`](TEST_REPORT.md).
+- [x] React + TypeScript frontend.
+- [x] Node.js + Express + TypeScript backend.
+- [x] PostgreSQL database with Prisma schema and checked-in migrations.
+- [x] User registration and JWT login.
+- [x] Admin-only event creation, updating, deletion, and seat additions.
+- [x] Public upcoming-event listing and event search/filtering.
+- [x] Authenticated ticket booking with quantity and inventory validation.
+- [x] User-specific booking history and owner-only cancellation.
+- [x] Seat inventory restoration after cancellation.
+- [x] Sold-out and past-event booking restrictions.
+- [x] Automated backend, PostgreSQL integration, and frontend tests.
+- [x] README setup, environment, migration, API, and deployment instructions.
+- [x] Test report updated to the latest verification results.
 
-## Remaining submission evidence
+## Submission assets and evidence
 
-- [ ] **Screenshots:** No genuine application screenshot files were found in
-  the repository. Capture the running application manually. Suggested screens:
-  event listing/search, registration or login, event details and booking
-  confirmation, My Bookings, and the admin dashboard/event form.
-- [ ] **Original AI conversation exports:** No original exported conversations
-  were found, and there is no `prompts/` directory. The developer must provide
-  the exact original exports for placement in `prompts/`; do not substitute
-  summaries or generated transcripts.
-- [ ] **TDD commit history:** The repository history contains only
-  `19ead41 chore: initialize event ticket booking project structure`. It does
-  not contain commits demonstrating the Red-Green-Refactor sequence. No history
-  was rewritten or fabricated. Preserve the existing history and report this
-  limitation; do not manufacture retrospective TDD commits.
-- [ ] **Public GitHub readiness:** `origin` is configured for
-  `nitishrudra3510/event-ticket-booking-system`, and the local `master` branch
-  currently points to the initial project-structure commit. Public visibility
-  and the contents available on GitHub were not independently verified here.
-  The current project changes are uncommitted and were not pushed.
+- [x] Public GitHub repository: https://github.com/nitishrudra3510/event-ticket-booking-system
+- [x] Application screenshots are present in `screenshots/`.
+- [x] `prompts/` folder exists and explains AI-usage evidence status.
+- [ ] Original Copilot conversation exports: not available in the repository. Add only genuine exports if they can still be recovered; do not fabricate transcripts.
+- [ ] Complete deployed booking lifecycle: not verified against the live deployment. Requires a dedicated staging/test account and event.
+- [ ] Synthetic production test account from an earlier check: deletion was not confirmed and requires authorized hosting/database access.
 
-## Final review before submission
+## Git history and TDD evidence
 
-- [ ] Add the genuine screenshot assets and exact original conversation exports
-  if they are required by the assessment.
-- [ ] Review the uncommitted project changes and confirm no local environment
-  files, credentials, or generated files are included.
-- [ ] Confirm the assessment accepts the available Git history, or consult the
-  evaluator/developer for the required TDD-history evidence.
-- [ ] Verify repository visibility and intended submission contents on GitHub
-  when publication is approved.
+The public repository currently contains nine commits. Seven include a Copilot
+co-author trailer. Two commits do not:
+- `19ead41` — initial project structure.
+- `5f372a9` — health endpoint for deployment.
+
+The existing history does not demonstrate a complete Red-Green-Refactor sequence
+for every feature. Do not rewrite published history or create retrospective
+commits that falsely imply tests were written before implementation.
+
+## Final status
+
+The application implementation and local verification are substantially
+complete. The remaining items above are evidence, production-access, or
+historical-process limitations; they must be handled honestly rather than
+claimed as completed. No production data should be used for test bookings.
