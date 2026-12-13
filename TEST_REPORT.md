@@ -1,50 +1,68 @@
 # Test Report
 
-This report distinguishes results rerun during Step 9 from live integration
-results previously reported for Step 8.
+## Latest verification (13 December 2026)
 
-## Step 9 verification rerun
+The following results were reported after the final local verification run:
 
-The following commands completed successfully:
-
-| Command | Result |
+| Area | Result |
 | --- | --- |
-| `npm --prefix frontend test` | **PASS** — 1 test file, 20 tests |
-| `npm --prefix backend test -- --runInBand` | **PASS** — 9 suites, 112 tests |
-| `npm --prefix frontend run typecheck` | **PASS** |
-| `npm --prefix frontend run build` | **PASS** |
-| `npm --prefix backend run build` | **PASS** |
-| `cd backend && npx tsc --noEmit -p tsconfig.test.json` | **PASS** |
-| `cd backend && npx prisma validate` | **PASS** |
-| `git diff --check` | **PASS** after the documentation edits |
+| Backend unit/API tests | **PASS** — 20 suites, 187 tests |
+| PostgreSQL integration tests | **PASS** — 17 tests |
+| Frontend tests | **PASS** — 31 tests |
+| Backend test TypeScript check | **PASS** |
+| Backend production build | **PASS** |
+| Prisma schema validation | **PASS** |
+| Frontend TypeScript check | **PASS** |
+| Frontend production build | **PASS** |
+| Git whitespace/diff check | **PASS** |
 
-After these tests completed, the configured PostgreSQL database was queried
-without printing connection details. Current counts were **0 users, 0 events,
-and 0 bookings**.
+The PostgreSQL integration tests used a dedicated local test database named
+`event_ticket_booking_test`. They did not use the production database.
 
-No focused or skipped test declarations (`.only` / `.skip`) were found in the
-backend or frontend test directories.
+## Local end-to-end booking lifecycle
 
-## Previously reported Step 8 results
+A local backend and frontend were run against the isolated test database. The
+following user flows and business rules were verified:
 
-The Step 8 work previously reported these results, which the applicable
-automated checks were rerun for Step 9 above:
+- User registration and login through the local application.
+- Booking tickets from the event UI and seeing the booking in My Bookings.
+- Seat inventory decreases when a booking succeeds.
+- A different user cannot cancel another user's booking.
+- Invalid booking quantities are rejected.
+- Booking a past event is rejected.
+- Booking a sold-out event is rejected, and its UI booking button is disabled.
+- The booking owner can cancel an eligible booking.
+- Cancellation restores the event's available seats.
+- A second cancellation is rejected.
+- The seat-capacity invariant is preserved.
 
-- Frontend: 20 tests passed.
-- Backend: 112 tests passed.
-- Frontend TypeScript check and production build passed.
-- Backend production build passed.
-- `git diff --check` passed at the time.
+Synthetic local test users, events, and bookings were removed after the run;
+the cleanup was verified. Both local development servers were stopped.
+No production records were changed during this verification.
 
-The previously reported live end-to-end integration flow passed through the
-frontend Vite proxy. It covered temporary registration and login, public event
-listing and search/filter requests, admin event create/update/seat-add/delete,
-multiple-ticket booking and server-calculated total, seat reduction and
-restoration, My Bookings, repeated cancellation rejection, booking ownership,
-normal-user restrictions on admin operations, and protected-route behavior.
-Temporary test records were cleaned up, and the reported final database counts
-were 0 users, 0 events, and 0 bookings.
+## Deployment verification boundary
 
-That live end-to-end flow was **not rerun during Step 9**; this step changed
-documentation only. The database count query above is a current read-only
-check, not a rerun of the integration flow.
+The deployed frontend and backend health endpoint had previously returned
+successful HTTP responses. However, the complete registration-to-booking-to-
+cancellation lifecycle was **not** rerun against the deployed services during
+this final verification. A safe deployed lifecycle check requires a dedicated
+staging database, test account, and test event. Real customer bookings must
+not be used for testing.
+
+A synthetic production test account from an earlier check was not confirmed
+deleted. It requires an authorized review through the hosting provider or
+production database administrator. No production database access was available
+during the final local verification.
+
+## Scope and evidence
+
+These results describe the latest local automated and browser-based checks;
+they do not claim that production booking has been end-to-end verified.
+Historical TDD activity should be judged from the actual Git history. The
+repository contains nine commits, but the history does not document a complete
+Red-Green-Refactor cycle for every feature.
+
+The repository's `screenshots/` folder contains application screenshots.
+The `prompts/` folder contains an explanatory AI-usage note, not original
+Copilot conversation exports. Original AI transcripts must not be fabricated
+or represented by summaries.
