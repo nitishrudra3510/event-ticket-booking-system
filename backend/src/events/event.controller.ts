@@ -1,15 +1,6 @@
-import type {
-  NextFunction,
-  Request,
-  RequestHandler,
-  Response
-} from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { sendApiError } from "../http/api-error";
-import {
-  EventConflictError,
-  EventNotFoundError,
-  EventValidationError
-} from "./event.errors";
+import { EventConflictError, EventNotFoundError, EventValidationError } from "./event.errors";
 import {
   validateCreateEventInput,
   validateEventHistoryQuery,
@@ -17,28 +8,16 @@ import {
   validateSeatAddition,
   validateUpdateEventInput
 } from "./event.validators";
-import type {
-  EventHistoryServiceContract,
-  EventServiceContract
-} from "./event.types";
+import type { EventHistoryServiceContract, EventServiceContract } from "./event.types";
 
 function getEventId(request: Request): string | null {
   const id = request.params.id;
   return typeof id === "string" && id.length > 0 ? id : null;
 }
 
-function handleEventError(
-  error: unknown,
-  response: Response,
-  next: NextFunction
-): void {
+function handleEventError(error: unknown, response: Response, next: NextFunction): void {
   if (error instanceof EventConflictError) {
-    sendApiError(
-      response,
-      409,
-      "EVENT_CONFLICT",
-      "Event conflicts with existing data"
-    );
+    sendApiError(response, 409, "EVENT_CONFLICT", "Event conflicts with existing data");
     return;
   }
   if (error instanceof EventNotFoundError) {
@@ -59,7 +38,6 @@ export function createEventController(service: EventServiceContract) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event data");
       return;
     }
-
     try {
       const event = await service.create(input.value);
       res.status(201).json({ data: { event } });
@@ -74,13 +52,11 @@ export function createEventController(service: EventServiceContract) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event data");
       return;
     }
-
     const id = getEventId(req);
     if (!id) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event id");
       return;
     }
-
     try {
       const event = await service.update(id, input.value);
       if (!event) {
@@ -99,7 +75,6 @@ export function createEventController(service: EventServiceContract) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event id");
       return;
     }
-
     try {
       const removed = await service.delete(id);
       if (!removed) {
@@ -113,18 +88,20 @@ export function createEventController(service: EventServiceContract) {
   };
 
   const addSeats: RequestHandler = async (req, res, next) => {
-    const input = validateSeatAddition(req.body);
+    // Keep the existing quantity contract while accepting assignment's { seats }.
+    const inputBody = req.body && typeof req.body === "object"
+      ? { quantity: req.body.seats ?? req.body.quantity }
+      : req.body;
+    const input = validateSeatAddition(inputBody);
     if (!input.valid) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid seat quantity");
       return;
     }
-
     const id = getEventId(req);
     if (!id) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event id");
       return;
     }
-
     try {
       const event = await service.addSeats(id, input.value.quantity);
       if (!event) {
@@ -143,7 +120,6 @@ export function createEventController(service: EventServiceContract) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event filters");
       return;
     }
-
     try {
       const events = await service.listUpcoming(filters.value);
       res.status(200).json({ data: { events } });
@@ -155,16 +131,13 @@ export function createEventController(service: EventServiceContract) {
   return { create, update, remove, addSeats, listUpcoming };
 }
 
-export function createEventHistoryController(
-  service: EventHistoryServiceContract
-): RequestHandler {
+export function createEventHistoryController(service: EventHistoryServiceContract): RequestHandler {
   return async (req, res, next) => {
     const query = validateEventHistoryQuery(req.query);
     if (!query.valid) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event filters");
       return;
     }
-
     try {
       const { events, pagination } = await service.listAll(query.value);
       res.status(200).json({ data: { events, pagination } });
@@ -174,16 +147,13 @@ export function createEventHistoryController(
   };
 }
 
-export function createAdminEventByIdController(
-  service: EventHistoryServiceContract
-): RequestHandler {
+export function createAdminEventByIdController(service: EventHistoryServiceContract): RequestHandler {
   return async (req, res, next) => {
     const id = getEventId(req);
     if (!id) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event id");
       return;
     }
-
     try {
       const event = await service.findById(id);
       if (!event) {
