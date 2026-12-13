@@ -1,9 +1,4 @@
-import type {
-  NextFunction,
-  Request,
-  RequestHandler,
-  Response
-} from "express";
+import type { NextFunction, RequestHandler, Response } from "express";
 import { sendApiError } from "../http/api-error";
 import {
   BookingAlreadyCancelledError,
@@ -13,17 +8,10 @@ import {
   BookingSeatInvariantError,
   BookingValidationError
 } from "./booking.errors";
-import {
-  isValidBookingId,
-  validateCreateBookingInput
-} from "./booking.validators";
+import { isValidBookingId, validateCreateBookingInput } from "./booking.validators";
 import type { BookingServiceContract } from "./booking.types";
 
-function handleBookingError(
-  error: unknown,
-  response: Response,
-  next: NextFunction
-): void {
+function handleBookingError(error: unknown, response: Response, next: NextFunction): void {
   if (error instanceof BookingValidationError) {
     sendApiError(response, 400, "VALIDATION_ERROR", "Invalid booking data");
     return;
@@ -37,21 +25,11 @@ function handleBookingError(
     return;
   }
   if (error instanceof BookingInsufficientSeatsError) {
-    sendApiError(
-      response,
-      409,
-      "INSUFFICIENT_SEATS",
-      "Not enough seats are available"
-    );
+    sendApiError(response, 409, "INSUFFICIENT_SEATS", "Not enough seats are available");
     return;
   }
   if (error instanceof BookingAlreadyCancelledError) {
-    sendApiError(
-      response,
-      409,
-      "BOOKING_ALREADY_CANCELLED",
-      "Booking has already been cancelled"
-    );
+    sendApiError(response, 409, "BOOKING_ALREADY_CANCELLED", "Booking has already been cancelled");
     return;
   }
   if (error instanceof BookingSeatInvariantError) {
@@ -62,7 +40,7 @@ function handleBookingError(
 }
 
 export function createBookingController(service: BookingServiceContract) {
-  const create: RequestHandler = async (req, res, next) => {
+  const createWithInput: RequestHandler = async (req, res, next) => {
     const input = validateCreateBookingInput(req.body);
     if (!input.valid) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid booking data");
@@ -72,7 +50,6 @@ export function createBookingController(service: BookingServiceContract) {
       sendApiError(res, 401, "UNAUTHENTICATED", "Authentication is required");
       return;
     }
-
     try {
       const booking = await service.createBooking(req.authUser.id, input.value);
       res.status(201).json({ data: { booking } });
@@ -81,12 +58,18 @@ export function createBookingController(service: BookingServiceContract) {
     }
   };
 
+  const create: RequestHandler = (req, res, next) => createWithInput(req, res, next);
+
+  const createForEvent: RequestHandler = (req, res, next) => {
+    req.body = { eventId: req.params.eventId, quantity: req.body?.tickets };
+    return createWithInput(req, res, next);
+  };
+
   const listMine: RequestHandler = async (req, res, next) => {
     if (!req.authUser) {
       sendApiError(res, 401, "UNAUTHENTICATED", "Authentication is required");
       return;
     }
-
     try {
       const bookings = await service.getMyBookings(req.authUser.id);
       res.status(200).json({ data: { bookings } });
@@ -104,12 +87,8 @@ export function createBookingController(service: BookingServiceContract) {
       sendApiError(res, 404, "BOOKING_NOT_FOUND", "Booking was not found");
       return;
     }
-
     try {
-      const booking = await service.cancelBooking(
-        req.authUser.id,
-        req.params.id
-      );
+      const booking = await service.cancelBooking(req.authUser.id, req.params.id);
       if (!booking) {
         sendApiError(res, 404, "BOOKING_NOT_FOUND", "Booking was not found");
         return;
@@ -120,5 +99,5 @@ export function createBookingController(service: BookingServiceContract) {
     }
   };
 
-  return { create, listMine, cancel };
+  return { create, createForEvent, listMine, cancel };
 }
