@@ -7,6 +7,7 @@ import { AuthService } from "../src/auth/auth.service";
 import { PrismaUserRepository } from "../src/auth/prisma-user.repository";
 import { createApp } from "../src/app";
 import { createPrismaClient } from "../src/db/prisma";
+import { getTestDatabaseUrl } from "../src/db/test-database-url";
 import { BookingService } from "../src/bookings/booking.service";
 import { PrismaBookingRepository } from "../src/bookings/prisma-booking.repository";
 
@@ -24,6 +25,7 @@ type EventOptions = {
 describe("Booking APIs with PostgreSQL", () => {
   const eventIds = new Set<string>();
   const userIds = new Set<string>();
+  const bookingIds = new Set<string>();
   let prisma: ReturnType<typeof createPrismaClient> | undefined;
   let app: Express;
   let jwtSecret: string;
@@ -83,10 +85,19 @@ describe("Booking APIs with PostgreSQL", () => {
   }
 
   async function book(user: TestUser, eventId: string, quantity: number) {
-    return request(app)
+    const response = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${accessToken(user)}`)
       .send({ eventId, quantity });
+
+    if (
+      response.status === 201 &&
+      typeof response.body.data?.booking?.id === "string"
+    ) {
+      bookingIds.add(response.body.data.booking.id);
+    }
+
+    return response;
   }
 
   beforeAll(async () => {
@@ -95,7 +106,7 @@ describe("Booking APIs with PostgreSQL", () => {
       throw new Error("JWT_SECRET is unavailable or invalid for integration tests");
     }
 
-    prisma = createPrismaClient();
+    prisma = createPrismaClient(getTestDatabaseUrl());
     regularUser = await createUser("USER", "primary");
     otherUser = await createUser("USER", "other");
     adminUser = await createUser("ADMIN", "admin");
@@ -116,11 +127,15 @@ describe("Booking APIs with PostgreSQL", () => {
     if (!prisma) return;
 
     try {
+      const bookingIdList = [...bookingIds];
+      if (bookingIdList.length > 0) {
+        await prisma.booking.deleteMany({
+          where: { id: { in: bookingIdList } }
+        });
+      }
+
       const eventIdList = [...eventIds];
       if (eventIdList.length > 0) {
-        await prisma.booking.deleteMany({
-          where: { eventId: { in: eventIdList } }
-        });
         await prisma.event.deleteMany({
           where: { id: { in: eventIdList } }
         });
