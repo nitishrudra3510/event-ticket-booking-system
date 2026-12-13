@@ -385,11 +385,14 @@ time. Events do not have a cancellation status in the current data model.
 
 ## Screenshots
 
+- [`screenshots/login-page.png`](screenshots/login-page.png) — login screen.
+- [`screenshots/registration-page.png`](screenshots/registration-page.png) — registration screen.
 - [`screenshots/event-listing-empty.png`](screenshots/event-listing-empty.png) —
-  live public event listing, search/filter form, and empty-results state.
+  public event listing, search/filter form, and empty-results state.
 
-No test accounts or events were created, so the booking, My Bookings, and
-admin pages are not represented in the screenshots.
+The repository does not include persistent demo users or seeded demo events.
+The booking, booking-confirmation, My Bookings, and admin workflows were tested
+locally, but dedicated screenshots of those screens are not currently included.
 
 ## My AI Usage
 
