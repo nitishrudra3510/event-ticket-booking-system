@@ -298,9 +298,15 @@ Protected requests send the access token as
 Login limits failed attempts to 10 per IP per 15-minute window and responds
 with `429 RATE_LIMITED`. Successful logins do not count toward the limit. In
 production, the backend trusts one proxy hop to derive the client IP behind
-Render's web-service load balancer. The default limiter store is in-memory per
-backend process; configure a shared store or edge-level limit before scaling
-to multiple backend instances.
+Render's web-service load balancer. Production requires a shared
+Redis-compatible service configured with the backend-only `REDIS_URL`
+environment variable. Configure the service's private connection URL in the
+Render backend environment before deployment; this external service may incur
+provider charges. If `REDIS_URL` is missing or Redis cannot be reached at
+startup, the production backend does not start. If Redis becomes unavailable
+while serving requests, login fails closed with `503 RATE_LIMIT_UNAVAILABLE`.
+Local development can omit `REDIS_URL` and uses an in-memory limiter; this
+local store is not suitable for multiple backend instances.
 
 The backend applies Helmet response headers. The Render static-site definition
 adds CSP, framing, MIME-sniffing, referrer, transport-security, and permissions

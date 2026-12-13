@@ -1,5 +1,7 @@
 import "dotenv/config";
+import type { Store } from "express-rate-limit";
 import { AuthService } from "./auth/auth.service";
+import { connectRedisLoginRateLimitStore } from "./auth/redis-login-rate-limit-store";
 import { PrismaUserRepository } from "./auth/prisma-user.repository";
 import { createApp } from "./app";
 import { BookingService } from "./bookings/booking.service";
@@ -23,36 +25,72 @@ function getJwtSecret(): string {
   return jwtSecret;
 }
 
-const jwtSecret = getJwtSecret();
-const prisma = createPrismaClient();
-const authService = new AuthService(new PrismaUserRepository(prisma), jwtSecret);
-const eventService = new EventService(new PrismaEventRepository(prisma));
-const bookingService = new BookingService(
-  new PrismaBookingRepository(prisma)
-);
-const app = createApp(authService, {
-  events: {
-    service: eventService,
-    historyService: eventService,
-    jwtSecret
-  },
-  bookings: { service: bookingService, jwtSecret }
-});
-const port = Number(process.env.PORT ?? 5000);
-const host =
-  process.env.HOST ??
-  (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+async function start(): Promise<void> {
+  const jwtSecret = getJwtSecret();
+  const prisma = createPrismaClient();
+  let sharedRateLimitStore: Awaited<
+    ReturnType<typeof connectRedisLoginRateLimitStore>
+  > | undefined;
 
-const server = app.listen(port, host, () => {
-  console.log(`Backend listening on ${host}:${port}`);
-});
+  try {
+    let loginRateLimitStore: Store | undefined;
+    if (process.env.NODE_ENV === "production") {
+      sharedRateLimitStore = await connectRedisLoginRateLimitStore(
+        process.env.REDIS_URL
+      );
+      loginRateLimitStore = sharedRateLimitStore.store;
+    }
 
-async function shutdown(): Promise<void> {
-  server.close(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
-  });
+    const authService = new AuthService(
+      new PrismaUserRepository(prisma),
+      jwtSecret
+    );
+    const eventService = new EventService(new PrismaEventRepository(prisma));
+    const bookingService = new BookingService(
+      new PrismaBookingRepository(prisma)
+    );
+    const app = createApp(authService, {
+      loginRateLimitStore,
+      events: {
+        service: eventService,
+        historyService: eventService,
+        jwtSecret
+      },
+      bookings: { service: bookingService, jwtSecret }
+    });
+    const port = Number(process.env.PORT ?? 5000);
+    const host =
+      process.env.HOST ??
+      (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+
+    const server = app.listen(port, host, () => {
+      console.log(`Backend listening on ${host}:${port}`);
+    });
+
+    async function shutdown(): Promise<void> {
+      server.close(async () => {
+        await Promise.all([
+          prisma.$disconnect(),
+          sharedRateLimitStore?.close()
+        ]);
+        process.exit(0);
+      });
+    }
+
+    process.once("SIGINT", () => void shutdown());
+    process.once("SIGTERM", () => void shutdown());
+  } catch (error) {
+    await Promise.all([
+      prisma.$disconnect(),
+      sharedRateLimitStore?.close()
+    ]);
+    throw error;
+  }
 }
 
-process.once("SIGINT", () => void shutdown());
-process.once("SIGTERM", () => void shutdown());
+void start().catch(() => {
+  console.error(
+    "Backend startup failed; verify JWT_SECRET, DATABASE_URL, and production REDIS_URL configuration."
+  );
+  process.exitCode = 1;
+});

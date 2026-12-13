@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcrypt";
+import { MemoryStore, type Store } from "express-rate-limit";
 import jwt from "jsonwebtoken";
 import request from "supertest";
 import { AuthService } from "../src/auth/auth.service";
@@ -15,7 +16,7 @@ type TestUser = {
   updatedAt: Date;
 };
 
-function createAuthFixture() {
+function createAuthFixture(loginRateLimitStore?: Store) {
   const users = new Map<string, TestUser>();
   const userRepository = {
     findByEmail: jest.fn(async (email: string) => users.get(email) ?? null),
@@ -41,7 +42,9 @@ function createAuthFixture() {
   const jwtSecret = randomBytes(32).toString("base64url");
 
   return {
-    app: createApp(new AuthService(userRepository, jwtSecret)),
+    app: createApp(new AuthService(userRepository, jwtSecret), {
+      loginRateLimitStore
+    }),
     jwtSecret,
     users,
     userRepository
@@ -50,7 +53,7 @@ function createAuthFixture() {
 
 describe("authentication routes", () => {
   it("sets common Helmet security headers", async () => {
-    const { app } = createAuthFixture();
+    const { app } = createAuthFixture(new MemoryStore());
 
     const response = await request(app).get("/health");
 
@@ -157,7 +160,7 @@ describe("authentication routes", () => {
     process.env.FRONTEND_URL = "https://tickets.example.test";
 
     try {
-      const { app } = createAuthFixture();
+      const { app } = createAuthFixture(new MemoryStore());
       expect(app.get("trust proxy")).toBe(1);
 
       const attemptLogin = (ip: string) =>

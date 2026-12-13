@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
+import { MemoryStore, type Store } from "express-rate-limit";
 import helmet from "helmet";
 import { createAuthRouter } from "./auth/auth.routes";
 import type { AuthService } from "./auth/auth.service";
@@ -13,6 +14,7 @@ import { sendApiError } from "./http/api-error";
 import { createCorsMiddleware } from "./http/cors";
 
 export interface AppOptions {
+  loginRateLimitStore?: Store;
   events?: {
     service: EventServiceContract;
     historyService?: EventHistoryServiceContract;
@@ -38,6 +40,8 @@ export function createApp(
   options: AppOptions = {}
 ): Express {
   const app = express();
+  const loginRateLimitStore =
+    options.loginRateLimitStore ?? new MemoryStore();
   app.disable("x-powered-by");
   if (process.env.NODE_ENV === "production") {
     app.set("trust proxy", 1);
@@ -48,7 +52,10 @@ export function createApp(
   app.get("/health", (_request, response) => {
     response.status(200).json({ status: "ok" });
   });
-  app.use("/api/auth", createAuthRouter(authService));
+  app.use(
+    "/api/auth",
+    createAuthRouter(authService, loginRateLimitStore)
+  );
   if (options.events) {
     app.use(
       "/api/events",
