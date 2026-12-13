@@ -148,6 +148,24 @@ administrator lookup, run `npm run admin:diagnose` from `backend/` with
 the URL from the environment, does not load a local `.env`, and never prints
 database role names or connection credentials.
 
+### Promote an existing user to administrator
+
+Promotion is a separate, operator-invoked command; it is not an API endpoint
+and does not run during startup or deployment. From `backend/`, provide the
+target email explicitly and confirm the normalized email in the phrase:
+
+```sh
+npm run admin:promote -- --email "<user-email>" --confirm "PROMOTE <normalized-email> TO ADMIN"
+```
+
+For example, an address entered as `User@Example.com` must be confirmed as
+`PROMOTE user@example.com TO ADMIN`. The command refuses missing or mismatched
+confirmation, missing accounts, and accounts whose current role is not `USER`.
+It conditionally updates only the role while it remains `USER`; if that role
+changes concurrently, the command stops without retrying. It never changes
+account details, credentials, or bookings. Review the target and command before
+running it from the trusted backend service shell.
+
 ## Install and run
 
 Install the applications independently:
@@ -276,6 +294,17 @@ Protected requests send the access token as
 | `POST` | `/api/bookings` | Authenticated user | Book using `{ "eventId": "...", "quantity": <positive integer> }` |
 | `GET` | `/api/bookings` | Authenticated user | List only the current user's bookings |
 | `POST` | `/api/bookings/:id/cancel` | Booking owner | Cancel an eligible booking |
+
+Login limits failed attempts to 10 per IP per 15-minute window and responds
+with `429 RATE_LIMITED`. Successful logins do not count toward the limit. In
+production, the backend trusts one proxy hop to derive the client IP behind
+Render's web-service load balancer. The default limiter store is in-memory per
+backend process; configure a shared store or edge-level limit before scaling
+to multiple backend instances.
+
+The backend applies Helmet response headers. The Render static-site definition
+adds CSP, framing, MIME-sniffing, referrer, transport-security, and permissions
+headers to frontend responses.
 
 Event creation requires `code`, `title`, `category`, `venue`, `startsAt`,
 `ticketPrice`, and `totalSeats`; `description` and `endsAt` are optional.

@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
+import helmet from "helmet";
 import { createAuthRouter } from "./auth/auth.routes";
 import type { AuthService } from "./auth/auth.service";
 import { createBookingRouter } from "./bookings/booking.routes";
@@ -38,6 +39,10 @@ export function createApp(
 ): Express {
   const app = express();
   app.disable("x-powered-by");
+  if (process.env.NODE_ENV === "production") {
+    app.set("trust proxy", 1);
+  }
+  app.use(helmet());
   app.use(createCorsMiddleware());
   app.use(express.json({ limit: "10kb" }));
   app.get("/health", (_request, response) => {

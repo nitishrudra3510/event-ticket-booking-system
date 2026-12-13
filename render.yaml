@@ -7,7 +7,7 @@ services:
     preDeployCommand: npm run prisma:migrate:deploy
     startCommand: npm start
     healthCheckPath: /health
-    autoDeployTrigger: "off"
+    autoDeployTrigger: "commit"
     envVars:
       - key: NODE_VERSION
         value: 24.24.0
@@ -26,10 +26,29 @@ services:
     rootDir: frontend
     buildCommand: npm install --include=dev && npm run build
     staticPublishPath: dist
-    autoDeployTrigger: "off"
+    autoDeployTrigger: "commit"
     envVars:
       - key: VITE_API_BASE_URL
         value: https://event-ticket-booking-system-r366.onrender.com/api
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://event-ticket-booking-system-r366.onrender.com; upgrade-insecure-requests"
     routes:
       - type: rewrite
         source: /*

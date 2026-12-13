@@ -10,6 +10,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function normalizeAndValidateEmail(value: unknown): string | undefined {
+  const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return emailPattern.test(email) ? email : undefined;
+}
+
 function isValidPassword(password: string): boolean {
   return password.trim().length > 0 && Buffer.byteLength(password, "utf8") <= 72;
 }
@@ -22,11 +27,10 @@ export function validateRegisterInput(
   }
 
   const name = typeof input.name === "string" ? input.name.trim() : "";
-  const email =
-    typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const email = normalizeAndValidateEmail(input.email);
   const password = typeof input.password === "string" ? input.password : "";
 
-  if (!name || !emailPattern.test(email) || !isValidPassword(password)) {
+  if (!name || !email || !isValidPassword(password)) {
     return { valid: false };
   }
 
@@ -40,11 +44,10 @@ export function validateLoginInput(
     return { valid: false };
   }
 
-  const email =
-    typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const email = normalizeAndValidateEmail(input.email);
   const password = typeof input.password === "string" ? input.password : "";
 
-  if (!emailPattern.test(email) || !isValidPassword(password)) {
+  if (!email || !isValidPassword(password)) {
     return { valid: false };
   }
 

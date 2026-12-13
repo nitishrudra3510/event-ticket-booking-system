@@ -49,6 +49,19 @@ function createAuthFixture() {
 }
 
 describe("authentication routes", () => {
+  it("sets common Helmet security headers", async () => {
+    const { app } = createAuthFixture();
+
+    const response = await request(app).get("/health");
+
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["x-frame-options"]).toBe("SAMEORIGIN");
+    expect(response.headers["content-security-policy"]).toContain(
+      "default-src 'self'"
+    );
+    expect(response.headers["referrer-policy"]).toBe("no-referrer");
+  });
+
   it("registers a user with a bcrypt hash and returns only safe user fields", async () => {
     const { app, users } = createAuthFixture();
 
@@ -135,6 +148,57 @@ describe("authentication routes", () => {
     expect(unknownUser.status).toBe(401);
     expect(wrongPassword.status).toBe(401);
     expect(unknownUser.body.error).toEqual(wrongPassword.body.error);
+  });
+
+  it("rate-limits failed login attempts by proxied IP with a safe API error", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    process.env.NODE_ENV = "production";
+    process.env.FRONTEND_URL = "https://tickets.example.test";
+
+    try {
+      const { app } = createAuthFixture();
+      expect(app.get("trust proxy")).toBe(1);
+
+      const attemptLogin = (ip: string) =>
+        request(app)
+          .post("/api/auth/login")
+          .set("X-Forwarded-For", ip)
+          .send({
+            email: "nobody@example.com",
+            password: "wrong-password"
+          });
+
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        const response = await attemptLogin("198.51.100.10");
+        expect(response.status).toBe(401);
+      }
+
+      const limitedResponse = await attemptLogin("198.51.100.10");
+      expect(limitedResponse.status).toBe(429);
+      expect(limitedResponse.body).toEqual({
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many login attempts. Please try again later."
+        }
+      });
+      expect(limitedResponse.headers["ratelimit-limit"]).toBeDefined();
+      await expect(attemptLogin("203.0.113.20")).resolves.toMatchObject({
+        status: 401
+      });
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+
+      if (previousFrontendUrl === undefined) {
+        delete process.env.FRONTEND_URL;
+      } else {
+        process.env.FRONTEND_URL = previousFrontendUrl;
+      }
+    }
   });
 
   it.each([

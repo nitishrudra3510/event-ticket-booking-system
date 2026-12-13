@@ -5,6 +5,13 @@ export type AdminBootstrapOperation =
   | "insert administrator"
   | "disconnect PrismaPg client";
 
+export type AdminPromotionOperation =
+  | "validate promotion request"
+  | "initialize PrismaPg client"
+  | "look up promotion target"
+  | "conditionally promote administrator"
+  | "disconnect PrismaPg client";
+
 export type PrismaDiagnosticOperation =
   | "validate diagnostic inputs"
   | "initialize PrismaPg client"
@@ -14,9 +21,13 @@ export type PrismaDiagnosticOperation =
 
 type PrismaFailureOperation =
   | AdminBootstrapOperation
+  | AdminPromotionOperation
   | PrismaDiagnosticOperation;
 
-type PrismaFailureContext = "Admin bootstrap" | "PrismaPg diagnostic";
+type PrismaFailureContext =
+  | "Admin bootstrap"
+  | "Admin promotion"
+  | "PrismaPg diagnostic";
 
 const safeMetadataFields = new Set([
   "modelName",

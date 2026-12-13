@@ -116,4 +116,31 @@ describe("admin bootstrap failure diagnostics", () => {
     expect(message).not.toContain("private-role");
     expect(message).not.toContain("postgresql://");
   });
+
+  it("reports admin promotion failures without exposing sensitive data", () => {
+    const error = Object.assign(
+      new Error("DATABASE_URL=private-url passwordHash=private-hash"),
+      {
+        code: "P1010",
+        meta: {
+          modelName: "User",
+          database_url: "postgresql://private-url",
+          passwordHash: "private-hash"
+        }
+      }
+    );
+
+    const message = formatPrismaFailure(
+      "Admin promotion",
+      "conditionally promote administrator",
+      error
+    );
+
+    expect(message).toContain("Admin promotion");
+    expect(message).toContain("conditionally promote administrator");
+    expect(message).toContain("P1010");
+    expect(message).not.toContain("private-url");
+    expect(message).not.toContain("private-hash");
+    expect(message).not.toContain("DATABASE_URL=");
+  });
 });
