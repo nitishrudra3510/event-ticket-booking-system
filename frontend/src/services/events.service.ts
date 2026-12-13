@@ -5,15 +5,64 @@ interface EventsResponse {
   data: { events: Event[] };
 }
 
+export interface AdminEventHistoryQuery extends EventFilters {
+  page: number;
+  limit: number;
+  timeframe: "all" | "upcoming" | "past";
+}
+
+export interface EventHistoryPagination {
+  currentPage: number;
+  pageSize: number;
+  totalEvents: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+export interface AdminEventHistoryPage {
+  events: Event[];
+  pagination: EventHistoryPagination;
+}
+
+interface AdminEventsResponse {
+  data: AdminEventHistoryPage;
+}
+
 interface EventResponse {
   data: { event: Event };
 }
 
-export async function listEvents(filters: EventFilters = {}): Promise<Event[]> {
+export async function listEvents(
+  filters: EventFilters = {},
+  options?: { signal?: AbortSignal }
+): Promise<Event[]> {
   const response = await api.get<EventsResponse>("/events", {
-    params: filters
+    params: filters,
+    signal: options?.signal
   });
   return response.data.data.events;
+}
+
+export async function listAdminEvents(
+  query: AdminEventHistoryQuery,
+  options?: { signal?: AbortSignal }
+): Promise<AdminEventHistoryPage> {
+  const response = await api.get<AdminEventsResponse>("/events/admin/history", {
+    params: query,
+    signal: options?.signal
+  });
+  return response.data.data;
+}
+
+export async function getAdminEvent(
+  id: string,
+  options?: { signal?: AbortSignal }
+): Promise<Event> {
+  const response = await api.get<EventResponse>(`/events/admin/${id}`, {
+    signal: options?.signal
+  });
+  return response.data.data.event;
 }
 
 export async function createEvent(input: CreateEventInput): Promise<Event> {

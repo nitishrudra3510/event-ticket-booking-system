@@ -1,12 +1,15 @@
 import type {
   Event as PrismaEvent,
+  Prisma,
   PrismaClient
 } from "../generated/prisma/client";
+import { EventConflictError, EventNotFoundError } from "./event.errors";
 import {
   MAX_SEAT_COUNT,
   type CreateEventInput,
   type EventRecord,
   type EventRepository,
+  type EventHistoryQuery,
   type EventSearchFilters,
   type UpdateEventInput
 } from "./event.types";
@@ -19,7 +22,57 @@ function toEventRecord(event: PrismaEvent): EventRecord {
   };
 }
 
+function buildEventWhere(
+  filters: EventSearchFilters,
+  startsAfter?: Date,
+  startsBefore?: Date
+): Prisma.EventWhereInput {
+  const startsAt: Prisma.DateTimeFilter = {};
+
+  if (filters.date) {
+    const [year, month, day] = filters.date.split("-").map(Number);
+    const dateStart = new Date(Date.UTC(year, month - 1, day));
+    const dateEnd = new Date(dateStart.getTime() + 24 * 60 * 60 * 1000);
+    startsAt.gte = dateStart;
+    startsAt.lt = dateEnd;
+  }
+
+  if (startsAfter && (!startsAt.gte || startsAfter > startsAt.gte)) {
+    startsAt.gte = startsAfter;
+  }
+  if (startsBefore && (!startsAt.lt || startsBefore < startsAt.lt)) {
+    startsAt.lt = startsBefore;
+  }
+
+  return {
+    ...(Object.keys(startsAt).length > 0 ? { startsAt } : {}),
+    ...(filters.name
+      ? { title: { contains: filters.name, mode: "insensitive" } }
+      : {}),
+    ...(filters.venue
+      ? { venue: { contains: filters.venue, mode: "insensitive" } }
+      : {}),
+    ...(filters.category
+      ? { category: { equals: filters.category, mode: "insensitive" } }
+      : {}),
+    ...(filters.minPrice !== undefined || filters.maxPrice !== undefined
+      ? {
+          ticketPrice: {
+            ...(filters.minPrice !== undefined
+              ? { gte: filters.minPrice }
+              : {}),
+            ...(filters.maxPrice !== undefined
+              ? { lte: filters.maxPrice }
+              : {})
+          }
+        }
+      : {})
+  };
+}
+
 export class PrismaEventRepository implements EventRepository {
+  private static readonly capacityUpdateAttempts = 5;
+
   constructor(private readonly prisma: PrismaClient) {}
 
   async findByCode(code: string): Promise<EventRecord | null> {
@@ -41,13 +94,60 @@ export class PrismaEventRepository implements EventRepository {
 
   async update(
     id: string,
-    event: UpdateEventInput & { availableSeats?: number }
+    event: UpdateEventInput
   ): Promise<EventRecord> {
-    const updated = await this.prisma.event.update({
-      where: { id },
-      data: event
-    });
-    return toEventRecord(updated);
+    if (event.totalSeats === undefined) {
+      const updated = await this.prisma.event.update({
+        where: { id },
+        data: event
+      });
+      return toEventRecord(updated);
+    }
+
+    for (
+      let attempt = 0;
+      attempt < PrismaEventRepository.capacityUpdateAttempts;
+      attempt += 1
+    ) {
+      const current = await this.prisma.event.findUnique({ where: { id } });
+      if (!current) {
+        throw new EventNotFoundError();
+      }
+
+      const bookedSeats = current.totalSeats - current.availableSeats;
+      if (event.totalSeats < bookedSeats) {
+        throw new EventConflictError();
+      }
+
+      const capacityChange = event.totalSeats - current.totalSeats;
+      const result = await this.prisma.event.updateMany({
+        where: {
+          id,
+          totalSeats: current.totalSeats,
+          availableSeats: current.availableSeats
+        },
+        data: {
+          ...event,
+          ...(capacityChange > 0
+            ? { availableSeats: { increment: capacityChange } }
+            : capacityChange < 0
+              ? { availableSeats: { decrement: -capacityChange } }
+              : {})
+        }
+      });
+
+      if (result.count === 0) {
+        continue;
+      }
+
+      const updated = await this.prisma.event.findUnique({ where: { id } });
+      if (!updated) {
+        throw new EventNotFoundError();
+      }
+      return toEventRecord(updated);
+    }
+
+    throw new EventConflictError();
   }
 
   async delete(id: string): Promise<boolean> {
@@ -70,49 +170,36 @@ export class PrismaEventRepository implements EventRepository {
     return this.findById(id);
   }
 
+  async listAll(query: EventHistoryQuery) {
+    const now = new Date();
+    const where = buildEventWhere(
+      query.filters,
+      query.timeframe === "upcoming" ? now : undefined,
+      query.timeframe === "past" ? now : undefined
+    );
+    const orderBy =
+      query.timeframe === "past"
+        ? [{ startsAt: "desc" as const }, { id: "asc" as const }]
+        : [{ startsAt: "asc" as const }, { id: "asc" as const }];
+    const [events, totalEvents] = await Promise.all([
+      this.prisma.event.findMany({
+        where,
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        orderBy
+      }),
+      this.prisma.event.count({ where })
+    ]);
+
+    return { events: events.map(toEventRecord), totalEvents };
+  }
+
   async listUpcoming(
     filters: EventSearchFilters,
     now: Date
   ): Promise<EventRecord[]> {
-    const startsAt: { gte: Date; lt?: Date } = { gte: now };
-    if (filters.date) {
-      const [year, month, day] = filters.date.split("-").map(Number);
-      const dateStart = new Date(Date.UTC(year, month - 1, day));
-      const dateEnd = new Date(dateStart.getTime() + 24 * 60 * 60 * 1000);
-      startsAt.gte = dateStart > now ? dateStart : now;
-      startsAt.lt = dateEnd;
-    }
-
     const events = await this.prisma.event.findMany({
-      where: {
-        startsAt,
-        ...(filters.name
-          ? { title: { contains: filters.name, mode: "insensitive" as const } }
-          : {}),
-        ...(filters.venue
-          ? { venue: { contains: filters.venue, mode: "insensitive" as const } }
-          : {}),
-        ...(filters.category
-          ? {
-              category: {
-                equals: filters.category,
-                mode: "insensitive" as const
-              }
-            }
-          : {}),
-        ...(filters.minPrice !== undefined || filters.maxPrice !== undefined
-          ? {
-              ticketPrice: {
-                ...(filters.minPrice !== undefined
-                  ? { gte: filters.minPrice }
-                  : {}),
-                ...(filters.maxPrice !== undefined
-                  ? { lte: filters.maxPrice }
-                  : {})
-              }
-            }
-          : {})
-      },
+      where: buildEventWhere(filters, now),
       orderBy: { startsAt: "asc" }
     });
 

@@ -4,13 +4,17 @@ import type { AuthService } from "./auth/auth.service";
 import { createBookingRouter } from "./bookings/booking.routes";
 import type { BookingServiceContract } from "./bookings/booking.types";
 import { createEventRouter } from "./events/event.routes";
-import type { EventServiceContract } from "./events/event.types";
+import type {
+  EventHistoryServiceContract,
+  EventServiceContract
+} from "./events/event.types";
 import { sendApiError } from "./http/api-error";
 import { createCorsMiddleware } from "./http/cors";
 
 export interface AppOptions {
   events?: {
     service: EventServiceContract;
+    historyService?: EventHistoryServiceContract;
     jwtSecret: string;
   };
   bookings?: {
@@ -43,7 +47,11 @@ export function createApp(
   if (options.events) {
     app.use(
       "/api/events",
-      createEventRouter(options.events.service, options.events.jwtSecret)
+      createEventRouter(
+        options.events.service,
+        options.events.jwtSecret,
+        options.events.historyService
+      )
     );
   }
   if (options.bookings) {
@@ -67,7 +75,7 @@ export function createApp(
       return;
     }
 
-    console.error("Unhandled request error", error);
+    console.error("Unhandled request error");
     sendApiError(
       res,
       500,

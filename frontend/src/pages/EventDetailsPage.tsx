@@ -29,20 +29,33 @@ export function EventDetailsPage() {
   const [bookingError, setBookingError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     setIsLoading(true);
-    void listEvents()
+    setEvent(null);
+    setError(null);
+    setBookingError(null);
+    setQuantity(1);
+    void listEvents({}, { signal: controller.signal })
       .then((events) => {
         if (active) setEvent(events.find((item) => item.id === eventId) ?? null);
       })
       .catch((requestError: unknown) => {
-        if (active) setError(getApiErrorMessage(requestError, "Event details could not be loaded."));
+        if (active && !controller.signal.aborted) {
+          setError(
+            getApiErrorMessage(
+              requestError,
+              "Event details could not be loaded."
+            )
+          );
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [eventId]);
 

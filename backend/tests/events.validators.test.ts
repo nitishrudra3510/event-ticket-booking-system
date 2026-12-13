@@ -1,5 +1,6 @@
 import {
   validateCreateEventInput,
+  validateEventHistoryQuery,
   validateEventQuery,
   validateUpdateEventInput
 } from "../src/events/event.validators";
@@ -35,6 +36,17 @@ describe("event validators", () => {
         ticketPrice: 99.5,
         totalSeats: 120
       });
+    });
+
+    it("accepts a null optional end time", () => {
+      const result = validateCreateEventInput({
+        ...validEvent,
+        endsAt: null
+      });
+
+      expect(result.valid).toBe(true);
+      if (!result.valid) return;
+      expect(result.value.endsAt).toBeNull();
     });
 
     it.each([
@@ -94,6 +106,7 @@ describe("event validators", () => {
           maxPrice: 150
         }
       });
+
     });
 
     it.each([
@@ -103,6 +116,51 @@ describe("event validators", () => {
       [{ minPrice: "100", maxPrice: "50" }]
     ])("rejects invalid query parameters", (query) => {
       expect(validateEventQuery(query)).toMatchObject({ valid: false });
+    });
+  });
+
+  describe("validateEventHistoryQuery", () => {
+    it("uses safe default pagination and an all-events timeframe", () => {
+      expect(validateEventHistoryQuery({})).toEqual({
+        valid: true,
+        value: {
+          filters: {},
+          page: 1,
+          pageSize: 10,
+          timeframe: "all"
+        }
+      });
+    });
+
+    it("accepts custom pagination and the existing filters", () => {
+      expect(
+        validateEventHistoryQuery({
+          name: " Summit ",
+          page: "3",
+          limit: "50",
+          timeframe: "past"
+        })
+      ).toEqual({
+        valid: true,
+        value: {
+          filters: { name: "Summit" },
+          page: 3,
+          pageSize: 50,
+          timeframe: "past"
+        }
+      });
+    });
+
+    it.each([
+      [{ page: "0" }],
+      [{ page: "1.5" }],
+      [{ page: "9007199254740991", limit: "50" }],
+      [{ limit: "0" }],
+      [{ limit: "51" }],
+      [{ timeframe: "cancelled" }],
+      [{ page: ["1", "2"] }]
+    ])("rejects invalid pagination and timeframe values", (query) => {
+      expect(validateEventHistoryQuery(query)).toMatchObject({ valid: false });
     });
   });
 });

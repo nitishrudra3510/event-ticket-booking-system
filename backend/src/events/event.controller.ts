@@ -12,11 +12,15 @@ import {
 } from "./event.errors";
 import {
   validateCreateEventInput,
+  validateEventHistoryQuery,
   validateEventQuery,
   validateSeatAddition,
   validateUpdateEventInput
 } from "./event.validators";
-import type { EventServiceContract } from "./event.types";
+import type {
+  EventHistoryServiceContract,
+  EventServiceContract
+} from "./event.types";
 
 function getEventId(request: Request): string | null {
   const id = request.params.id;
@@ -149,4 +153,46 @@ export function createEventController(service: EventServiceContract) {
   };
 
   return { create, update, remove, addSeats, listUpcoming };
+}
+
+export function createEventHistoryController(
+  service: EventHistoryServiceContract
+): RequestHandler {
+  return async (req, res, next) => {
+    const query = validateEventHistoryQuery(req.query);
+    if (!query.valid) {
+      sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event filters");
+      return;
+    }
+
+    try {
+      const { events, pagination } = await service.listAll(query.value);
+      res.status(200).json({ data: { events, pagination } });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function createAdminEventByIdController(
+  service: EventHistoryServiceContract
+): RequestHandler {
+  return async (req, res, next) => {
+    const id = getEventId(req);
+    if (!id) {
+      sendApiError(res, 400, "VALIDATION_ERROR", "Invalid event id");
+      return;
+    }
+
+    try {
+      const event = await service.findById(id);
+      if (!event) {
+        sendApiError(res, 404, "EVENT_NOT_FOUND", "Event was not found");
+        return;
+      }
+      res.status(200).json({ data: { event } });
+    } catch (error) {
+      next(error);
+    }
+  };
 }

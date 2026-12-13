@@ -9,6 +9,10 @@ import {
   type EventRepository,
   type EventSearchFilters,
   type EventRecord,
+  type EventHistoryQuery,
+  type EventHistoryPage,
+  type EventHistoryServiceContract,
+  type EventServiceContract,
   type UpdateEventInput
 } from "./event.types";
 
@@ -21,7 +25,9 @@ function hasPrismaCode(error: unknown, code: string): boolean {
   );
 }
 
-export class EventService {
+export class EventService
+  implements EventServiceContract, EventHistoryServiceContract
+{
   constructor(private readonly events: EventRepository) {}
 
   async create(input: CreateEventInput): Promise<EventRecord> {
@@ -62,15 +68,12 @@ export class EventService {
       throw new EventValidationError();
     }
 
-    const update: UpdateEventInput & { availableSeats?: number } = {
-      ...input
-    };
+    const update: UpdateEventInput = { ...input };
     if (input.totalSeats !== undefined) {
       const bookedSeats = current.totalSeats - current.availableSeats;
       if (input.totalSeats < bookedSeats) {
         throw new EventConflictError();
       }
-      update.availableSeats = input.totalSeats - bookedSeats;
     }
 
     try {
@@ -133,5 +136,26 @@ export class EventService {
 
   listUpcoming(filters: EventSearchFilters): Promise<EventRecord[]> {
     return this.events.listUpcoming(filters, new Date());
+  }
+
+  async listAll(query: EventHistoryQuery): Promise<EventHistoryPage> {
+    const result = await this.events.listAll(query);
+    const totalPages = Math.ceil(result.totalEvents / query.pageSize);
+
+    return {
+      events: result.events,
+      pagination: {
+        currentPage: query.page,
+        pageSize: query.pageSize,
+        totalEvents: result.totalEvents,
+        totalPages,
+        hasNextPage: query.page < totalPages,
+        hasPreviousPage: query.page > 1
+      }
+    };
+  }
+
+  findById(id: string): Promise<EventRecord | null> {
+    return this.events.findById(id);
   }
 }

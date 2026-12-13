@@ -20,6 +20,8 @@ organized as independent React and Express applications backed by PostgreSQL.
 - Add seats to an event.
 - Manage event information such as its code, category, venue, schedule, price,
   and capacity.
+- Search and filter event history, browse past and upcoming results, and page
+  through matching events.
 
 The public registration endpoint always creates a `USER`. There is no public
 admin-registration or role-management endpoint; an administrator account must
@@ -117,17 +119,34 @@ cd ..
 The checked-in migrations create and evolve the `User`, `Event`, and `Booking`
 tables and their related enums and constraints. Use `migrate dev` for a local
 development database; do not reset a database containing data you need.
+The inventory migration reconciles existing event seat counts against
+confirmed bookings. For production, use only
+`npm run prisma:migrate:deploy`; the Render Blueprint configures this as the
+backend pre-deploy command. Never use `migrate dev` or a reset command against
+a production database.
 
 ### Bootstrap the first administrator
 
 The backend has an operator-only bootstrap command; it is not a public API
-endpoint. After generating Prisma and building the backend, run
-`npm run admin:bootstrap` from `backend/` with `ADMIN_EMAIL` and
-`ADMIN_PASSWORD` securely supplied as environment variables. The command uses
-the registration password rules and bcrypt hashing, creates an `ADMIN` only
-when that email is absent, and leaves any existing account unchanged. It never
-prints the password. Do not put credentials directly in a command or commit
-them to an environment file.
+endpoint. After generating Prisma, run `npm run admin:bootstrap` from
+`backend/` with `ADMIN_EMAIL` and `ADMIN_PASSWORD` securely supplied as
+environment variables. The command builds the current TypeScript source before
+executing, uses the registration password rules and bcrypt hashing, creates an
+`ADMIN` only when that email is absent, and leaves any existing account
+unchanged. It never prints the password. Do not put credentials directly in a
+command or commit them to an environment file.
+
+On Render, do not bootstrap an administrator from the application startup
+command. A trusted operator should securely provide `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` only for the one-time `npm run admin:bootstrap` command from
+the backend service shell, then remove those temporary values. The command
+does not print them and does not change an existing account.
+
+For a read-only PrismaPg check of the Render connection and the same
+administrator lookup, run `npm run admin:diagnose` from `backend/` with
+`DATABASE_URL` and `ADMIN_EMAIL` securely supplied. This diagnostic requires
+the URL from the environment, does not load a local `.env`, and never prints
+database role names or connection credentials.
 
 ## Install and run
 
@@ -148,7 +167,8 @@ npm --prefix backend run dev
 npm --prefix frontend run dev
 ```
 
-The backend defaults to port `5000`. Vite proxies `/api` requests to
+The backend defaults to port `5000` and binds to `127.0.0.1` in development
+(`0.0.0.0` in production). Vite proxies `/api` requests to
 `http://localhost:5000`. If that port is in use, configure the backend and proxy
 target consistently; for example:
 
@@ -193,6 +213,43 @@ npm --prefix backend run start
 To preview the built frontend locally, run `npm --prefix frontend run preview`
 after its production build.
 
+## Render deployment
+
+The root [`render.yaml`](render.yaml) prepares the existing backend Web Service
+and frontend Static Site. It intentionally disables automatic deployment so
+that syncing the Blueprint does not itself deploy code.
+
+The backend service uses root directory `backend`, build command
+`npm install --include=dev && npm run prisma:generate && npm run build`, start
+command `npm start`, and health check `/health`. Its pre-deploy command is
+`npm run prisma:migrate:deploy`; Render requires a paid Web Service plan for
+pre-deploy commands. If the service is on a plan without that feature, arrange
+for the same migration command to run as a controlled pre-deploy step before
+each release. Do not start the app with migrations in its start command.
+
+The frontend service uses root directory `frontend`, build command
+`npm install --include=dev && npm run build`, and publish directory `dist`.
+The required build variable is `VITE_API_BASE_URL`, set to the HTTPS backend
+origin followed by `/api`. Production builds fail when this variable is
+missing, non-HTTPS, points at localhost, or is not an `/api` URL. Render
+rewrites client-side routes to `/index.html`.
+
+Configure these backend variables in Render without committing their values:
+
+- `DATABASE_URL`: the backend's PostgreSQL connection string, preferably the
+  Render database's private/internal URL.
+- `JWT_SECRET`: a randomly generated secret of at least 32 bytes. The Blueprint
+  asks Render to generate a secret value.
+- `FRONTEND_URL`: the exact frontend HTTPS origin (no path or trailing route).
+- `NODE_ENV`: `production`.
+- `PORT`: supplied by Render; do not set a fixed port.
+
+The Blueprint also pins `NODE_VERSION` to Render's current Node 24 release.
+The backend listens on Render's assigned port and binds to `0.0.0.0` in
+production. Do not place database credentials or admin credentials in
+`render.yaml`; `DATABASE_URL` is intentionally prompted for during Blueprint
+setup.
+
 Backend integration tests use the configured `DATABASE_URL` and create
 temporary test records. Point it at a disposable development/test database,
 not production, when running the suite. For the verified results, see
@@ -210,6 +267,8 @@ Protected requests send the access token as
 | `POST` | `/api/auth/register` | Public | Register with `name`, `email`, and `password`; returns a safe user, not a token |
 | `POST` | `/api/auth/login` | Public | Sign in with `email` and `password`; returns a safe user and one-hour access token |
 | `GET` | `/api/events` | Public | List upcoming events and apply search/filter query parameters |
+| `GET` | `/api/events/admin/history` | Admin | Paginated event history with search/filter query parameters |
+| `GET` | `/api/events/admin/:id` | Admin | Retrieve one event for administration |
 | `POST` | `/api/events` | Admin | Create an event |
 | `PATCH` | `/api/events/:id` | Admin | Update event fields |
 | `DELETE` | `/api/events/:id` | Admin | Delete an event; responds with `204` on success |
@@ -228,6 +287,32 @@ decimal places. Event codes are unique.
 `minPrice`/`maxPrice` filters. It returns upcoming events only. There is no
 single-event `GET /api/events/:id` endpoint; the frontend resolves event detail
 pages from the public event listing.
+
+Administrators can use `GET /api/events/admin/history` to retrieve non-deleted
+events with the same filters as the public listing. It accepts `page` (default
+`1`), `limit` (default `10`, maximum `50`), and `timeframe` (`all`, `upcoming`,
+or `past`; defaults to `all`). Search and price/date filters are applied before
+the total is counted. The response retains `data.events` and adds pagination
+metadata:
+
+```json
+{
+  "data": {
+    "events": [],
+    "pagination": {
+      "currentPage": 1,
+      "pageSize": 10,
+      "totalEvents": 0,
+      "totalPages": 0,
+      "hasNextPage": false,
+      "hasPreviousPage": false
+    }
+  }
+}
+```
+
+Events are shown in the dashboard as upcoming or past based on their start
+time. Events do not have a cancellation status in the current data model.
 
 ## Authentication and booking rules
 

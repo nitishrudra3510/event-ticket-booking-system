@@ -1,15 +1,18 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { AuthProvider } from "../context/AuthContext";
 import type { CreateEventInput, Event as TicketEvent } from "../types/api";
+import type { AdminEventHistoryPage } from "../services/events.service";
 import { adminUser, bookingFixture, eventFixture, regularUser } from "./fixtures";
 
 const mocks = vi.hoisted(() => ({
   login: vi.fn(),
   register: vi.fn(),
   listEvents: vi.fn(),
+  listAdminEvents: vi.fn(),
+  getAdminEvent: vi.fn(),
   createEvent: vi.fn(),
   updateEvent: vi.fn(),
   deleteEvent: vi.fn(),
@@ -26,6 +29,8 @@ vi.mock("../services/auth.service", () => ({
 
 vi.mock("../services/events.service", () => ({
   listEvents: mocks.listEvents,
+  listAdminEvents: mocks.listAdminEvents,
+  getAdminEvent: mocks.getAdminEvent,
   createEvent: mocks.createEvent,
   updateEvent: mocks.updateEvent,
   deleteEvent: mocks.deleteEvent,
@@ -65,12 +70,34 @@ function apiError(message: string) {
   });
 }
 
+function historyPage(
+  events: TicketEvent[],
+  currentPage = 1,
+  totalEvents = events.length,
+  pageSize = 10
+): AdminEventHistoryPage {
+  const totalPages = Math.ceil(totalEvents / pageSize);
+  return {
+    events,
+    pagination: {
+      currentPage,
+      pageSize,
+      totalEvents,
+      totalPages,
+      hasNextPage: currentPage < totalPages,
+      hasPreviousPage: currentPage > 1
+    }
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mocks.login.mockResolvedValue({ user: regularUser, accessToken: "test-access-token" });
   mocks.register.mockResolvedValue(regularUser);
   mocks.listEvents.mockResolvedValue([eventFixture]);
+  mocks.listAdminEvents.mockResolvedValue(historyPage([eventFixture]));
+  mocks.getAdminEvent.mockResolvedValue(eventFixture);
   mocks.createEvent.mockResolvedValue(eventFixture);
   mocks.updateEvent.mockResolvedValue(eventFixture);
   mocks.deleteEvent.mockResolvedValue(undefined);
@@ -153,7 +180,7 @@ describe("route access", () => {
     renderApp("/admin", regularUser);
 
     expect(await screen.findByRole("heading", { name: "This area is for organizers" })).toBeInTheDocument();
-    expect(mocks.listEvents).not.toHaveBeenCalled();
+    expect(mocks.listAdminEvents).not.toHaveBeenCalled();
   });
 
   it("allows admins to open event management", async () => {
@@ -221,6 +248,38 @@ describe("event discovery", () => {
     fireEvent.change(screen.getByLabelText("Event name"), { target: { value: "No matches" } });
     fireEvent.click(screen.getByRole("button", { name: "Search events" }));
     expect(await screen.findByText("No events found")).toBeInTheDocument();
+  });
+
+  it("clears a stale event detail error when navigating to another event", async () => {
+    const nextEvent = {
+      ...eventFixture,
+      id: "event-detail-next",
+      title: "Next Event"
+    };
+    mocks.listEvents
+      .mockRejectedValueOnce(apiError("First event could not be loaded"))
+      .mockResolvedValueOnce([nextEvent]);
+
+    render(
+      <MemoryRouter initialEntries={[`/events/${eventFixture.id}`]}>
+        <AuthProvider>
+          <App />
+          <Link to={`/events/${nextEvent.id}`}>Open next event</Link>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "First event could not be loaded"
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Open next event" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Next Event" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("First event could not be loaded")
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -294,6 +353,223 @@ describe("my bookings", () => {
 });
 
 describe("admin event management", () => {
+  it("separates past and upcoming events in event history", async () => {
+    const pastEvent = {
+      ...eventFixture,
+      id: "past-event-001",
+      title: "Past Rooftop Sessions",
+      startsAt: "2020-06-18T19:00:00.000Z"
+    };
+    mocks.listAdminEvents
+      .mockResolvedValueOnce(historyPage([eventFixture]))
+      .mockResolvedValueOnce(historyPage([pastEvent]));
+    renderApp("/admin", adminUser);
+
+    expect(await screen.findByText("Rooftop Sessions")).toBeInTheDocument();
+    expect(screen.queryByText("Past Rooftop Sessions")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Past/ }));
+
+    expect(await screen.findByText("Past Rooftop Sessions")).toBeInTheDocument();
+    expect(screen.queryByText("Rooftop Sessions")).not.toBeInTheDocument();
+    expect(screen.getByText("Past", { selector: "span" })).toBeInTheDocument();
+  });
+
+  it("shows details and keeps past events editable", async () => {
+    const pastEvent = {
+      ...eventFixture,
+      id: "past-event-002",
+      title: "Archived Sessions",
+      startsAt: "2020-06-18T19:00:00.000Z",
+      description: "An archived event description."
+    };
+    mocks.listAdminEvents.mockResolvedValue(historyPage([pastEvent]));
+    mocks.getAdminEvent.mockResolvedValueOnce(pastEvent);
+    renderApp("/admin", adminUser);
+
+    await screen.findByRole("heading", { name: "Event dashboard" });
+    fireEvent.click(screen.getByRole("tab", { name: /Past/ }));
+    await screen.findByText("Archived Sessions");
+    fireEvent.click(screen.getByText("More event details"));
+    expect(screen.getByText("An archived event description.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Edit" }));
+    expect(await screen.findByLabelText("Event name")).toHaveValue(
+      "Archived Sessions"
+    );
+  });
+
+  it("shows loading and empty states for event history", async () => {
+    mocks.listAdminEvents.mockReturnValueOnce(new Promise(() => {}));
+    renderApp("/admin", adminUser);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading events");
+  });
+
+  it("shows empty states for upcoming and past history tabs", async () => {
+    mocks.listAdminEvents
+      .mockResolvedValueOnce(historyPage([]))
+      .mockResolvedValueOnce(historyPage([]));
+    renderApp("/admin", adminUser);
+
+    expect(await screen.findByText("No upcoming events yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Past/ }));
+    expect(await screen.findByText("No past events")).toBeInTheDocument();
+  });
+
+  it("shows event-history errors", async () => {
+    mocks.listAdminEvents.mockRejectedValueOnce(apiError("History unavailable"));
+    renderApp("/admin", adminUser);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "History unavailable"
+    );
+  });
+
+  it("navigates between pages and resets pagination when switching categories", async () => {
+    const secondPageEvent = {
+      ...eventFixture,
+      id: "event-page-two",
+      title: "Second page event"
+    };
+    const pastEvent = {
+      ...eventFixture,
+      id: "past-page-one",
+      title: "Past page one",
+      startsAt: "2020-06-18T19:00:00.000Z"
+    };
+    mocks.listAdminEvents
+      .mockResolvedValueOnce(historyPage([eventFixture], 1, 11))
+      .mockResolvedValueOnce(historyPage([secondPageEvent], 2, 11))
+      .mockResolvedValueOnce(historyPage([eventFixture], 1, 11))
+      .mockResolvedValueOnce(historyPage([pastEvent], 1, 1));
+    renderApp("/admin", adminUser);
+
+    expect(await screen.findByText("Rooftop Sessions")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Second page event")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Rooftop Sessions")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Past" }));
+    expect(await screen.findByText("Past page one")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(mocks.listAdminEvents).toHaveBeenLastCalledWith(
+      { page: 1, limit: 10, timeframe: "past" },
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("applies history filters and resets pagination to the first page", async () => {
+    const secondPageEvent = {
+      ...eventFixture,
+      id: "filtered-event-page-two",
+      title: "Unfiltered second page"
+    };
+    const filteredEvent = {
+      ...eventFixture,
+      id: "filtered-event",
+      title: "Filtered history event"
+    };
+    mocks.listAdminEvents
+      .mockResolvedValueOnce(historyPage([eventFixture], 1, 11))
+      .mockResolvedValueOnce(historyPage([secondPageEvent], 2, 11))
+      .mockResolvedValueOnce(historyPage([filteredEvent]));
+    renderApp("/admin", adminUser);
+
+    await screen.findByText("Rooftop Sessions");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Unfiltered second page");
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "Filtered" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search history" }));
+
+    expect(
+      await screen.findByText("Filtered history event")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(mocks.listAdminEvents).toHaveBeenLastCalledWith(
+      { name: "Filtered", page: 1, limit: 10, timeframe: "upcoming" },
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("resets a category to page one when returning to it", async () => {
+    const secondPageEvent = {
+      ...eventFixture,
+      id: "return-page-two",
+      title: "Upcoming page two"
+    };
+    const pastEvent = {
+      ...eventFixture,
+      id: "return-past-one",
+      title: "Past page one",
+      startsAt: "2020-06-18T19:00:00.000Z"
+    };
+    mocks.listAdminEvents
+      .mockResolvedValueOnce(historyPage([eventFixture], 1, 11))
+      .mockResolvedValueOnce(historyPage([secondPageEvent], 2, 11))
+      .mockResolvedValueOnce(historyPage([pastEvent]))
+      .mockResolvedValueOnce(historyPage([eventFixture], 1, 11));
+    renderApp("/admin", adminUser);
+
+    await screen.findByText("Rooftop Sessions");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Upcoming page two");
+    fireEvent.click(screen.getByRole("tab", { name: "Past" }));
+    await screen.findByText("Past page one");
+    fireEvent.click(screen.getByRole("tab", { name: "Upcoming" }));
+
+    expect(await screen.findByText("Rooftop Sessions")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(mocks.listAdminEvents).toHaveBeenLastCalledWith(
+      { page: 1, limit: 10, timeframe: "upcoming" },
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("shows an empty state when a requested page has no remaining results", async () => {
+    mocks.listAdminEvents
+      .mockResolvedValueOnce(historyPage([eventFixture], 1, 11))
+      .mockResolvedValueOnce(historyPage([], 2, 11));
+    renderApp("/admin", adminUser);
+
+    await screen.findByText("Rooftop Sessions");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(await screen.findByText("No events on this page")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
+  it("ignores stale history results after switching categories", async () => {
+    const staleEvent = { ...eventFixture, title: "Stale upcoming event" };
+    const pastEvent = {
+      ...eventFixture,
+      title: "Fresh past event",
+      startsAt: "2020-06-18T19:00:00.000Z"
+    };
+    let resolveUpcoming!: (page: AdminEventHistoryPage) => void;
+    mocks.listAdminEvents
+      .mockReturnValueOnce(
+        new Promise<AdminEventHistoryPage>((resolve) => {
+          resolveUpcoming = resolve;
+        })
+      )
+      .mockResolvedValueOnce(historyPage([pastEvent]));
+    renderApp("/admin", adminUser);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Past" }));
+    expect(await screen.findByText("Fresh past event")).toBeInTheDocument();
+    resolveUpcoming(historyPage([staleEvent]));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Stale upcoming event")).not.toBeInTheDocument();
+    });
+  });
+
   it("creates an event with the backend's expected fields", async () => {
     renderApp("/admin/events/new", adminUser);
     fireEvent.change(screen.getByLabelText("Event code"), { target: { value: "NEW-2032" } });
@@ -320,6 +596,7 @@ describe("admin event management", () => {
   });
 
   it("edits an existing event", async () => {
+    mocks.getAdminEvent.mockResolvedValueOnce(eventFixture);
     renderApp(`/admin/events/${eventFixture.id}/edit`, adminUser);
     const title = await screen.findByLabelText("Event name");
     expect(title).toHaveValue("Rooftop Sessions");

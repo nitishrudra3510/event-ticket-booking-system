@@ -23,6 +23,34 @@ export interface EventSearchFilters {
   maxPrice?: number;
 }
 
+export type EventHistoryTimeframe = "all" | "upcoming" | "past";
+
+export interface EventHistoryQuery {
+  filters: EventSearchFilters;
+  page: number;
+  pageSize: number;
+  timeframe: EventHistoryTimeframe;
+}
+
+export interface EventHistoryPagination {
+  currentPage: number;
+  pageSize: number;
+  totalEvents: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+export interface EventHistoryPage {
+  events: EventRecord[];
+  pagination: EventHistoryPagination;
+}
+
+export interface EventHistoryRepositoryResult {
+  events: EventRecord[];
+  totalEvents: number;
+}
+
 export interface EventRecord extends CreateEventInput {
   id: string;
   availableSeats: number;
@@ -38,10 +66,11 @@ export interface EventRepository {
   ): Promise<EventRecord>;
   update(
     id: string,
-    event: UpdateEventInput & { availableSeats?: number }
+    event: UpdateEventInput
   ): Promise<EventRecord>;
   delete(id: string): Promise<boolean>;
   addSeats(id: string, quantity: number): Promise<EventRecord | null>;
+  listAll(query: EventHistoryQuery): Promise<EventHistoryRepositoryResult>;
   listUpcoming(
     filters: EventSearchFilters,
     now: Date
@@ -57,4 +86,9 @@ export interface EventServiceContract {
   delete(id: string): Promise<boolean>;
   addSeats(id: string, quantity: number): Promise<EventRecord | null>;
   listUpcoming(filters: EventSearchFilters): Promise<EventRecord[]>;
+}
+
+export interface EventHistoryServiceContract {
+  findById(id: string): Promise<EventRecord | null>;
+  listAll(query: EventHistoryQuery): Promise<EventHistoryPage>;
 }

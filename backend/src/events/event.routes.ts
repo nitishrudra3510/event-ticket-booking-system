@@ -3,18 +3,40 @@ import {
   createAuthenticateToken,
   requireRole
 } from "../middleware/auth.middleware";
-import { createEventController } from "./event.controller";
-import type { EventServiceContract } from "./event.types";
+import {
+  createAdminEventByIdController,
+  createEventController,
+  createEventHistoryController
+} from "./event.controller";
+import type {
+  EventHistoryServiceContract,
+  EventServiceContract
+} from "./event.types";
 
 export function createEventRouter(
   service: EventServiceContract,
-  jwtSecret: string
+  jwtSecret: string,
+  historyService?: EventHistoryServiceContract
 ): Router {
   const router = Router();
   const controller = createEventController(service);
   const authenticate = createAuthenticateToken(jwtSecret);
   const requireAdmin = requireRole("ADMIN");
 
+  if (historyService) {
+    router.get(
+      "/admin/history",
+      authenticate,
+      requireAdmin,
+      createEventHistoryController(historyService)
+    );
+    router.get(
+      "/admin/:id",
+      authenticate,
+      requireAdmin,
+      createAdminEventByIdController(historyService)
+    );
+  }
   router.get("/", controller.listUpcoming);
   router.post("/", authenticate, requireAdmin, controller.create);
   router.patch("/:id", authenticate, requireAdmin, controller.update);

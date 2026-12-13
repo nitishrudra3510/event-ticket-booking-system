@@ -2,9 +2,13 @@ import type { ValidationResult } from "../auth/auth.validators";
 import {
   MAX_SEAT_COUNT,
   type CreateEventInput,
+  type EventHistoryQuery,
   type EventSearchFilters,
   type UpdateEventInput
 } from "./event.types";
+
+export const DEFAULT_EVENT_HISTORY_PAGE_SIZE = 10;
+export const MAX_EVENT_HISTORY_PAGE_SIZE = 50;
 
 const allowedEventFields = new Set([
   "code",
@@ -24,6 +28,12 @@ const allowedQueryFields = new Set([
   "date",
   "minPrice",
   "maxPrice"
+]);
+const allowedHistoryQueryFields = new Set([
+  ...allowedQueryFields,
+  "page",
+  "limit",
+  "timeframe"
 ]);
 const maxTicketPrice = 99_999_999.99;
 
@@ -97,7 +107,6 @@ function parseQueryPrice(value: unknown): number | null {
   if (typeof value === "number") {
     return isValidPrice(value) ? value : null;
   }
-
   if (
     typeof value !== "string" ||
     !/^\d+(?:\.\d{1,2})?$/.test(value.trim())
@@ -107,6 +116,21 @@ function parseQueryPrice(value: unknown): number | null {
 
   const parsed = Number(value);
   return isValidPrice(parsed) ? parsed : null;
+}
+
+function parsePositiveIntegerQuery(
+  value: unknown,
+  defaultValue: number
+): number | null {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
+    return null;
+  }
+
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
 function isValidCalendarDate(value: unknown): value is string {
@@ -175,7 +199,9 @@ export function validateCreateEventInput(
     !category ||
     !venue ||
     !isValidDateTime(input.startsAt) ||
-    (input.endsAt !== undefined && !isValidDateTime(input.endsAt)) ||
+    (input.endsAt !== undefined &&
+      input.endsAt !== null &&
+      !isValidDateTime(input.endsAt)) ||
     !isValidPrice(ticketPrice) ||
     !isValidSeatCount(totalSeats) ||
     description === undefined
@@ -184,7 +210,10 @@ export function validateCreateEventInput(
   }
 
   const startsAt = new Date(input.startsAt);
-  const endsAt = input.endsAt === undefined ? null : new Date(input.endsAt);
+  const endsAt =
+    input.endsAt === undefined || input.endsAt === null
+      ? null
+      : new Date(input.endsAt);
   if (endsAt && endsAt <= startsAt) {
     return { valid: false };
   }
@@ -323,4 +352,46 @@ export function validateEventQuery(
   }
 
   return { valid: true, value: filters };
+}
+
+export function validateEventHistoryQuery(
+  input: unknown
+): ValidationResult<EventHistoryQuery> {
+  if (!isRecord(input) || !hasOnlyFields(input, allowedHistoryQueryFields)) {
+    return { valid: false };
+  }
+
+  const { page: rawPage, limit: rawLimit, timeframe: rawTimeframe, ...rawFilters } =
+    input;
+  const filters = validateEventQuery(rawFilters);
+  const page = parsePositiveIntegerQuery(rawPage, 1);
+  const pageSize = parsePositiveIntegerQuery(
+    rawLimit,
+    DEFAULT_EVENT_HISTORY_PAGE_SIZE
+  );
+  const timeframe =
+    rawTimeframe === undefined ? "all" : rawTimeframe;
+
+  if (
+    !filters.valid ||
+    page === null ||
+    pageSize === null ||
+    pageSize > MAX_EVENT_HISTORY_PAGE_SIZE ||
+    !Number.isSafeInteger((page - 1) * pageSize) ||
+    (timeframe !== "all" &&
+      timeframe !== "upcoming" &&
+      timeframe !== "past")
+  ) {
+    return { valid: false };
+  }
+
+  return {
+    valid: true,
+    value: {
+      filters: filters.value,
+      page,
+      pageSize,
+      timeframe
+    }
+  };
 }

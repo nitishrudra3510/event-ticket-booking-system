@@ -48,6 +48,12 @@ function createRepository(): jest.Mocked<EventRepository> {
       totalSeats: existingEvent.totalSeats + quantity,
       availableSeats: existingEvent.availableSeats + quantity
     })),
+    listAll: jest.fn(
+      async (_query: Parameters<EventRepository["listAll"]>[0]) => ({
+        events: [existingEvent],
+        totalEvents: 1
+      })
+    ),
     listUpcoming: jest.fn(
       async (
         _filters: Parameters<EventRepository["listUpcoming"]>[0],
@@ -72,6 +78,61 @@ describe("EventService", () => {
     );
   });
 
+  it("returns pagination metadata for the repository event page", async () => {
+    const repository = createRepository();
+    const service = new EventService(repository);
+
+    await expect(
+      service.listAll({
+        filters: { category: "Technology" },
+        page: 2,
+        pageSize: 10,
+        timeframe: "upcoming"
+      })
+    ).resolves.toEqual({
+      events: [existingEvent],
+      pagination: {
+        currentPage: 2,
+        pageSize: 10,
+        totalEvents: 1,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: true
+      }
+    });
+    expect(repository.listAll).toHaveBeenCalledWith({
+      filters: { category: "Technology" },
+      page: 2,
+      pageSize: 10,
+      timeframe: "upcoming"
+    });
+  });
+
+  it("reports zero pages and empty results for a page beyond the last event", async () => {
+    const repository = createRepository();
+    repository.listAll.mockResolvedValueOnce({ events: [], totalEvents: 12 });
+    const service = new EventService(repository);
+
+    await expect(
+      service.listAll({
+        filters: {},
+        page: 4,
+        pageSize: 5,
+        timeframe: "all"
+      })
+    ).resolves.toMatchObject({
+      events: [],
+      pagination: {
+        currentPage: 4,
+        pageSize: 5,
+        totalEvents: 12,
+        totalPages: 3,
+        hasNextPage: false,
+        hasPreviousPage: true
+      }
+    });
+  });
+
   it("rejects duplicate event codes", async () => {
     const repository = createRepository();
     repository.findByCode.mockResolvedValue(existingEvent);
@@ -89,10 +150,9 @@ describe("EventService", () => {
 
     await service.update(existingEvent.id, { totalSeats: 90 });
 
-    expect(repository.update).toHaveBeenCalledWith(
-      existingEvent.id,
-      expect.objectContaining({ totalSeats: 90, availableSeats: 60 })
-    );
+    expect(repository.update).toHaveBeenCalledWith(existingEvent.id, {
+      totalSeats: 90
+    });
   });
 
   it("prevents reducing total seats below the number already booked", async () => {

@@ -9,7 +9,9 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "prisma:generate": "prisma generate",
-    "admin:bootstrap": "node dist/scripts/bootstrap-admin.js"
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "admin:diagnose": "npm run build && node dist/scripts/diagnose-admin-bootstrap.js",
+    "admin:bootstrap": "npm run build && node dist/scripts/bootstrap-admin.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

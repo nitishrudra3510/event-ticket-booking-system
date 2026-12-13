@@ -31,11 +31,17 @@ const bookingService = new BookingService(
   new PrismaBookingRepository(prisma)
 );
 const app = createApp(authService, {
-  events: { service: eventService, jwtSecret },
+  events: {
+    service: eventService,
+    historyService: eventService,
+    jwtSecret
+  },
   bookings: { service: bookingService, jwtSecret }
 });
 const port = Number(process.env.PORT ?? 5000);
-const host = "0.0.0.0";
+const host =
+  process.env.HOST ??
+  (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
 
 const server = app.listen(port, host, () => {
   console.log(`Backend listening on ${host}:${port}`);

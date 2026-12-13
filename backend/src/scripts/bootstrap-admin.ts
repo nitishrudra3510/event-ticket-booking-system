@@ -4,32 +4,34 @@ import {
   InvalidAdminBootstrapCredentialsError,
   parseAdminBootstrapCredentials
 } from "../auth/admin-bootstrap";
+import {
+  formatAdminBootstrapFailure,
+  type AdminBootstrapOperation
+} from "../auth/admin-bootstrap-errors";
 import { createPrismaClient } from "../db/prisma";
 
-function getErrorCode(error: unknown): string | undefined {
-  if (
-    typeof error !== "object" ||
-    error === null ||
-    !("code" in error) ||
-    typeof error.code !== "string" ||
-    !/^[A-Z0-9_]+$/.test(error.code)
-  ) {
-    return undefined;
-  }
-
-  return error.code;
-}
-
 async function main(): Promise<void> {
-  const credentials = parseAdminBootstrapCredentials(process.env);
-  const prisma = createPrismaClient();
+  let operation: AdminBootstrapOperation = "validate bootstrap credentials";
+  let prisma: ReturnType<typeof createPrismaClient> | undefined;
 
   try {
+    const credentials = parseAdminBootstrapCredentials(process.env);
+    operation = "initialize PrismaPg client";
+    prisma = createPrismaClient();
+    const database = prisma;
+
     const result = await bootstrapAdminAccount(credentials, {
-      findByEmail: (email) =>
-        prisma.user.findUnique({ where: { email }, select: { id: true } }),
-      createAdmin: (input) =>
-        prisma.user.create({ data: input, select: { id: true } })
+      findByEmail: (email) => {
+        operation = "look up administrator";
+        return database.user.findUnique({
+          where: { email },
+          select: { id: true }
+        });
+      },
+      createAdmin: (input) => {
+        operation = "insert administrator";
+        return database.user.create({ data: input, select: { id: true } });
+      }
     });
 
     console.log(
@@ -37,21 +39,24 @@ async function main(): Promise<void> {
         ? "Admin account created."
         : "Admin account already exists; no changes made."
     );
-  } finally {
-    await prisma.$disconnect();
+  } catch (error: unknown) {
+    console.error(
+      error instanceof InvalidAdminBootstrapCredentialsError
+        ? error.message
+        : formatAdminBootstrapFailure(operation, error)
+    );
+    process.exitCode = 1;
+  }
+
+  if (prisma) {
+    operation = "disconnect PrismaPg client";
+    try {
+      await prisma.$disconnect();
+    } catch (error: unknown) {
+      console.error(formatAdminBootstrapFailure(operation, error));
+      process.exitCode = 1;
+    }
   }
 }
 
-void main().catch((error: unknown) => {
-  if (error instanceof InvalidAdminBootstrapCredentialsError) {
-    console.error(error.message);
-  } else {
-    const code = getErrorCode(error);
-    console.error(
-      code
-        ? `Admin bootstrap failed with error code ${code}. Check database connectivity and Prisma migrations; no credentials were printed.`
-        : "Admin bootstrap failed. Check database connectivity and Prisma migrations; no credentials were printed."
-    );
-  }
-  process.exitCode = 1;
-});
+void main();

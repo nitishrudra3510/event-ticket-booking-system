@@ -6,7 +6,11 @@ import { Button } from "../components/ui/Button";
 import { LinkButton } from "../components/ui/LinkButton";
 import { TextAreaField, TextField } from "../components/ui/FormField";
 import { getApiErrorMessage } from "../services/api";
-import { createEvent, listEvents, updateEvent } from "../services/events.service";
+import {
+  createEvent,
+  getAdminEvent,
+  updateEvent
+} from "../services/events.service";
 import type { CreateEventInput, Event } from "../types/api";
 
 interface EventFormValues {
@@ -66,22 +70,29 @@ export function EventFormPage() {
 
   useEffect(() => {
     if (!eventId) return;
+    const controller = new AbortController();
     let active = true;
     setIsLoading(true);
-    void listEvents()
-      .then((events) => {
-        const event = events.find((item) => item.id === eventId);
-        if (active && event) setValues(eventToForm(event));
-        if (active && !event) setError("This upcoming event could not be found.");
+    void getAdminEvent(eventId, { signal: controller.signal })
+      .then((event) => {
+        if (active) setValues(eventToForm(event));
       })
       .catch((requestError: unknown) => {
-        if (active) setError(getApiErrorMessage(requestError, "Event details could not be loaded."));
+        if (active && !controller.signal.aborted) {
+          setError(
+            getApiErrorMessage(
+              requestError,
+              "Event details could not be loaded."
+            )
+          );
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [eventId]);
 
