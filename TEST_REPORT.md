@@ -1,68 +1,315 @@
 # Test Report
 
-## Latest verification (13 December 2026)
+Latest full verification, run on 2026-12-14 in the isolated PR candidate
+after resolving the first Sourcery review findings:
 
-The following results were reported after the final local verification run:
-
-| Area | Result |
+| Command | Result |
 | --- | --- |
-| Backend unit/API tests | **PASS** — 20 suites, 187 tests |
-| PostgreSQL integration tests | **PASS** — 17 tests |
-| Frontend tests | **PASS** — 31 tests |
-| Backend test TypeScript check | **PASS** |
-| Backend production build | **PASS** |
-| Prisma schema validation | **PASS** |
-| Frontend TypeScript check | **PASS** |
-| Frontend production build | **PASS** |
-| Git whitespace/diff check | **PASS** |
+| `cd backend && npm test -- --runInBand` | **PASS** — 20 suites, 196 tests |
+| `cd backend && npm run test:integration` | **PASS** — 1 suite, 17 PostgreSQL integration tests |
+| `cd backend && npm run prisma:generate` | **PASS** — generated ignored Prisma client required by the clean worktree |
+| `cd backend && npx tsc --noEmit -p tsconfig.test.json` | **PASS** |
+| `cd backend && npm run build` | **PASS** |
+| `cd backend && npx prisma validate` | **PASS** |
+| `cd backend && npm test -- --runInBand tests/events.validators.test.ts` | **PASS** — 1 suite, 32 tests |
+| `cd frontend && npm test` | **PASS** — 2 test files, 42 tests |
+| `cd frontend && npm test -- src/test/services/assignment-contracts.test.ts` | **PASS** — 1 file, 11 tests |
+| `cd frontend && npm run typecheck` | **PASS** |
+| `cd frontend && VITE_API_BASE_URL=https://event-ticket-booking-system-r366.onrender.com/api npm run build` | **PASS** |
+| `ruby -e 'require "yaml"; YAML.load_file("render.yaml"); puts "render.yaml valid"'` | **PASS** |
+| `git diff --check` | **PASS** |
 
-The PostgreSQL integration tests used a dedicated local test database named
-`event_ticket_booking_test`. They did not use the production database.
+The candidate's first backend test/typecheck attempt could not find the
+ignored generated Prisma client. Running `npm run prisma:generate` resolved
+that clean-worktree setup issue. A later integration run used the guarded
+local `TEST_DATABASE_URL` and `JWT_SECRET`; all 17 integration tests passed,
+with cleanup verified on the dedicated test database.
 
-## Local end-to-end booking lifecycle
+## Follow-up verification (2026-12-14)
 
-A local backend and frontend were run against the isolated test database. The
-following user flows and business rules were verified:
+Before the first candidate push, these targeted regressions were run:
 
-- User registration and login through the local application.
-- Booking tickets from the event UI and seeing the booking in My Bookings.
-- Seat inventory decreases when a booking succeeds.
-- A different user cannot cancel another user's booking.
-- Invalid booking quantities are rejected.
-- Booking a past event is rejected.
-- Booking a sold-out event is rejected, and its UI booking button is disabled.
-- The booking owner can cancel an eligible booking.
-- Cancellation restores the event's available seats.
-- A second cancellation is rejected.
-- The seat-capacity invariant is preserved.
+| Command/check | Result |
+| --- | --- |
+| `cd backend && npm test -- --runInBand tests/assignment-routes.test.ts tests/events.validators.test.ts tests/events.repository.test.ts tests/cors.test.ts` | **PASS** — 4 suites, 54 tests |
+| Live backend `GET /health` | **PASS** — HTTP 200 |
+| Live backend `GET /api/events` | **PASS** — HTTP 200 |
+| Live backend `GET /api/events/search` | **FAIL** — HTTP 404; not deployed |
 
-Synthetic local test users, events, and bookings were removed after the run;
-the cleanup was verified. Both local development servers were stopped.
-No production records were changed during this verification.
+At the initial comparison, `origin/master` was `aaebda9` and
+`origin/assignment-api-compatibility` was `94aa770`. Draft PR #1 changed five
+backend files (`app.ts`, booking controller/routes, event controller/routes)
+and contains no regression tests. The local worktree has equivalent route
+functionality with separate authenticated event-booking routing and stricter
+payload normalization, plus date-range validation/repository/frontend
+changes, PUT CORS support, regression tests, UI updates, docs, and screenshots.
+The changes overlap the PR's five backend files. A separate worktree was
+created from the PR head, the local patch was applied with three-way context,
+and seven conflicts were resolved by retaining the reviewed local
+implementations and updated documentation. No conflicts remain. The original
+`master` branch remains at `350725b`; its dirty changes and intended
+documentation updates are preserved and unstaged.
 
-## Deployment verification boundary
+`cd backend && npm test -- --listTests` lists the normal unit/route suites and
+excludes `bookings.postgres.test.ts`. `cd backend && npm run test:integration
+-- --listTests` selects only that PostgreSQL integration suite.
 
-The deployed frontend and backend health endpoint had previously returned
-successful HTTP responses. However, the complete registration-to-booking-to-
-cancellation lifecycle was **not** rerun against the deployed services during
-this final verification. A safe deployed lifecycle check requires a dedicated
-staging database, test account, and test event. Real customer bookings must
-not be used for testing.
+## Pull request review follow-up
 
-A synthetic production test account from an earlier check was not confirmed
-deleted. It requires an authorized review through the hosting provider or
-production database administrator. No production database access was available
-during the final local verification.
+The first pushed candidate commit, `8cdd370`, passed the Sourcery review
+check, which raised three comments. Two findings were fixed in the current
+candidate and verified with regression coverage:
 
-## Scope and evidence
+- The frontend now falls back to the existing event list, booking, booking
+  history, PATCH update, and seat-add routes when a newer endpoint returns
+  HTTP 404. Date-range fallback filtering is applied client-side. Non-404
+  errors are propagated. The assignment-contract suite passes 11 tests.
+- `validateEventQuery` now accepts exact-date and date-range filters together;
+  the validator suite passes 32 tests.
 
-These results describe the latest local automated and browser-based checks;
-they do not claim that production booking has been end-to-end verified.
-Historical TDD activity should be judged from the actual Git history. The
-repository contains nine commits, but the history does not document a complete
-Red-Green-Refactor cycle for every feature.
+The idempotency comment is not implemented in this assessment change. Safe
+deduplication of both bookings and admin seat additions needs a persisted
+idempotency-key contract and database migration, neither of which is part of
+the assignment API contract. The limitation is being disclosed in the PR
+thread rather than silently treated as fixed.
 
-The repository's `screenshots/` folder contains application screenshots.
-The `prompts/` folder contains an explanatory AI-usage note, not original
-Copilot conversation exports. Original AI transcripts must not be fabricated
-or represented by summaries.
+At this point the follow-up fixes are local to the isolated candidate and
+have not yet been pushed. The original `master` worktree remains preserved.
+
+## Assessment source and first-commit date
+
+The four-page `Event Ticket Booking System Incubyte Assessment.pdf` was read
+locally and its requirements are mapped in [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md).
+Its PDF metadata creation date is 2026-12-10. The initial project commit
+`19ead41` is dated 2026-12-11 18:34:42 +05:30. The PDF creation date is not
+proof of when the assessment was received, so the requirement that the first
+commit postdate receipt cannot be confirmed without the actual delivery
+timestamp.
+
+The PostgreSQL integration suite uses the guarded `TEST_DATABASE_URL`, which
+must identify a dedicated local test database. It does not fall back to
+`DATABASE_URL`; the safety guard rejects Render hosts and a test target that
+matches the configured application database. Its cleanup uses only IDs
+recorded when the tests create their temporary users, events, and bookings.
+The configured application and test URLs were verified to target localhost;
+the test database is `event_ticket_booking_test`, distinct from the local
+development database. The suite did not contact or modify production. After
+the latest integration run, cleanup verification returned **0 test users, 0
+test events, and 0 related bookings** in the dedicated test database.
+
+The integration suite intentionally exercises an unexpected persistence
+failure, so its successful run includes an `Unhandled request error` log from
+the application error handler.
+
+## Live application verification
+
+Checks were performed against the deployed services on 2026-12-13:
+
+| Check | Result |
+| --- | --- |
+| Frontend root | **PASS** — HTTP 200; the deployed app rendered. |
+| Backend `/health` | **PASS** — HTTP 200 with `{"status":"ok"}` after the free service completed its cold start. |
+| Upcoming events | **PASS** — `GET /api/events` returned HTTP 200 with two events; the deployed frontend rendered both. |
+| Deployed event search | **PASS, frontend behavior only** — searching for “Winter Jazz Showcase” reduced the visible results to one matching event. |
+| Assessment search API route | **FAIL in current deployment** — `GET /api/events/search` returned HTTP 404. The route and regression tests exist in the local worktree, but the live backend has not received the unmerged API compatibility changes. |
+| Event details | **PASS** — a public detail page rendered event metadata, ticket price, availability, and the sign-in-to-book control. No booking was submitted. |
+| Login and registration pages | **PASS** — both forms rendered in the deployed UI. |
+| Registration submission | **PASS** — a synthetic `@example.invalid` account was submitted and the app displayed “Your account is ready. Sign in to continue.” |
+| Deployed login submission | **NOT TESTED** — browser automation raised `ReferenceError: URL is not defined` after registration and before sign-in; generated credentials were not retained or emitted. A separate local test-database UI login was verified below. |
+| Anonymous cancellation | **PASS** — a cancellation request for a random, nonexistent booking ID returned HTTP 401. No booking was changed. |
+| Valid booking, booking history, owner cancellation, seat decrement/restoration | **BLOCKED** — no event was identified as dedicated test data, and no dedicated admin test access was available to create one. Existing production events were not booked or modified. |
+| Invalid quantity and sold-out rejection | **NOT TESTED** — no authenticated test flow or dedicated sold-out test event was available. |
+
+One synthetic test account was created during registration. Its email uses
+the `copilot-live-check-*@example.invalid` pattern; its password was not
+printed or recorded. It was not used for a booking. Cleanup is **BLOCKED**:
+the available `backend/.env` targets localhost development/test databases,
+and no Render admin session or production database connection is available.
+The exact account was not looked up or deleted; no existing account, event,
+or booking was changed. Do not query the local databases as a substitute for
+the production record.
+
+No deployment, commit, push, or production event/booking modification was
+performed. The live checks establish availability and read-only event
+rendering and frontend filtering, not the assessment search API contract or a
+complete deployed booking journey. The live page also logged that
+`frame-ancestors` is ignored in a `<meta>` CSP; the deployed response's HTTP
+security headers were verified in the current read-only check to provide
+`frame-ancestors 'none'` and `X-Frame-Options: DENY`.
+
+## Local lifecycle verification
+
+Because production test-event/admin access is unavailable, a browser-driven
+frontend and API lifecycle was run against a backend explicitly pointed at
+the guarded local `event_ticket_booking_test` database. The frontend used its
+Vite same-origin API proxy. Only three clearly named local test events and
+three synthetic local test accounts were created; the accounts, events, and
+their two booking records were deleted after verification, and exact-ID/email
+checks returned zero remaining test records.
+
+The local UI and API flow verified:
+
+- The owner account registered and logged in through the frontend; the
+  authenticated session was present and matched the test account.
+- The frontend displayed the valid event with two seats. Booking one ticket
+  displayed the booking confirmation and the owner's booking history showed
+  the confirmed one-ticket booking.
+- A separately authenticated test user could not cancel the owner's
+  booking. The API returned **HTTP 404 `BOOKING_NOT_FOUND`** (the endpoint
+  hides another user's booking); that user's booking list remained empty and
+  availability remained one.
+- The owner cancelled through the frontend. The booking displayed
+  **CANCELLED**, available seats returned from one to the original two, and
+  the count did not exceed the event capacity. A second cancellation was
+  rejected with **HTTP 409 `BOOKING_ALREADY_CANCELLED`**.
+- Invalid quantity zero returned **HTTP 400 `VALIDATION_ERROR`**. Attempts
+  to book the seeded past and sold-out events returned **HTTP 409
+  `EVENT_STARTED`** and **HTTP 409 `INSUFFICIENT_SEATS`**, respectively.
+  The sold-out detail page displayed its disabled booking control; the past
+  event detail page displayed “Event not found” and no booking form.
+
+Two one-seat booking/cancellation cycles were completed against the local
+test event while correcting the browser harness; both were cancelled and
+inventory was restored. The local test accounts/events/bookings were cleaned
+up after the checks. No production data was involved.
+
+All 17 PostgreSQL integration tests also passed. They cover valid booking
+persistence and price, seat decrement, invalid quantities, past-event
+rejection, unavailable and sold-out inventory, per-user booking listing,
+another user's/admin's cancellation rejection, owner cancellation,
+cancellation after event start, double cancellation, seat restoration,
+concurrency, and transaction rollback. The sold-out regression test added
+for this run verified zero bookings and unchanged inventory with
+`availableSeats` not exceeding `totalSeats`.
+
+The frontend suite passed 36 tests, including client quantity validation and
+disabled booking controls for sold-out and started events. These local UI,
+API, database, and automated checks do **not** establish a successful
+booking against the deployed production service.
+
+The final local regression run also verified the assignment-compatible API
+contracts and inclusive UTC `startDate`/`endDate` search filters. Backend
+route/repository/validator tests cover the canonical booking `{ tickets }`,
+add-seats `{ seats }`, search `/events/search`, update `PUT /events/:id`,
+and booking-history `/bookings/me` contracts while retaining legacy
+compatibility. Frontend contract tests cover the corresponding client routes
+and payloads. A PUT CORS preflight regression test passed. The added
+date-range, contract, and preflight regressions were observed failing before
+their fixes and passing afterward. The final frontend count is 36 and the
+final backend count is 195.
+
+The local responsive check measured a 320 CSS-pixel viewport without
+horizontal overflow. This is a local browser check, not a deployed-device
+matrix.
+
+The local browser run produced seven new screenshots: `login-page-e2e.png`,
+`event-listing-e2e.png`, `event-details-e2e.png`,
+`booking-confirmation-e2e.png`, `my-bookings-e2e.png`,
+`my-bookings-cancelled-e2e.png`, and `admin-dashboard-e2e.png`. They depict
+local synthetic data only and are not deployed-production evidence.
+
+## AI conversation export inventory
+
+- The root `prompts/` folder contains only
+  [`prompts/AI_CHAT_HISTORY_README.md`](prompts/AI_CHAT_HISTORY_README.md);
+  no original ChatGPT or Copilot transcript exports were found.
+- No project-related ChatGPT export was found in the common local export
+  folders searched. A 2023 AIPRM-format ChatGPT export was unrelated and was
+  not copied.
+- The project-matched VS Code workspace had no `chatSessions` export files.
+  Internal Copilot session-state data exists locally but was not copied or
+  called a complete export.
+- Manual export from ChatGPT and VS Code Copilot Chat remains required for
+  the original project conversations. Review any exports for secrets and
+  private information before adding them.
+- For ChatGPT, use the account's **Settings → Data controls → Export data**,
+  download the archive, and add only verified project conversations. For
+  Copilot, export/copy the original project chats from the VS Code Chat
+  history if they are still available.
+
+## Git co-author trailer audit
+
+At the time of this report, local `master` is at `350725b` and is four commits
+behind `origin/master` (`aaebda9`); it has no commits ahead. The published
+`origin/master` history contains 13 commits. Seven include the canonical
+Copilot trailer
+`Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`:
+
+- `350725b` — `test: secure PostgreSQL integration test configuration`
+- `a3df1ff` — `security: use shared Redis login rate limiting`
+- `a6c963e` — `security: add frontend CSP fallback`
+- `0561a74` — `security: harden authentication and production release`
+- `b29dbed` — `feat: complete event history and deployment preparation`
+- `118d1ec` — `feat: add secure production admin bootstrap`
+- `49ab307` — `feat: complete event ticket booking system`
+
+Six published commits have no co-author trailer:
+
+- `19ead41` — `chore: initialize event ticket booking project structure`.
+  The local conversation records the assistant creating this commit, so AI
+  assistance is established; its trailer is missing.
+- `5f372a9` — `fix: add health endpoint for Render deployment`. A related
+  Copilot task exists, but the available commit evidence does not establish
+  exactly how much of this commit was AI-assisted; attribution is therefore
+  not assumed.
+- `4251cf0` — `docs: update final verification report`.
+- `b7949b4` — `docs: align submission checklist with verified status`.
+- `6149c69` — `docs: clarify remaining assignment evidence`.
+- `aaebda9` — `docs: list available application screenshots`.
+
+AI involvement for the four listed documentation commits is not established
+by the available commit evidence; no attribution is inferred from their
+messages or author identity. All seven existing trailer blocks have one
+blank line before the trailer, not two. No published commit was amended or
+rewritten. Local-only `refs/agents/...` contain agent-host checkpoint
+snapshots; these are not part of the published branch history.
+
+The draft [PR #1](https://github.com/nitishrudra3510/event-ticket-booking-system/pull/1),
+“WIP: Align REST API with Incubyte assignment routes,” remains open and
+unmerged. Its head is `94aa770`; its base was `aaebda9`. The local worktree
+contains additional uncommitted changes and is not synchronized to either
+the draft PR head or `origin/master`. No merge, pull, commit, or push was
+performed. The draft branch adds six commits, all without co-author trailers:
+`e9b5d01`, `7ec7b56`, `b35d9ea`, `36a0a42`, `233ab85`, and `94aa770`.
+The available commit metadata does not establish AI involvement for these
+commits, so no attribution is inferred.
+
+For future commits, add a co-author trailer only when Copilot actually
+assisted, using its verified identity and two blank lines before the
+trailer. Human-only commits should not receive AI attribution. The two
+historical trailer gaps remain unchanged because rewriting published
+history was prohibited.
+
+Non-destructive format example (documentation only; no commit was created):
+
+```text
+chore: example change
+
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+```
+
+## Remaining manual requirements
+
+- Export and review the original project ChatGPT and Copilot conversations.
+- A trusted operator with Render admin/database access must locate the
+  account matching both `name = 'Copilot Submission Verification'` and
+  `email LIKE 'copilot-live-check-%@example.invalid'`, confirm it was created
+  by this verification and has no bookings or other owned data, delete only
+  that exact account, and verify it is absent. Do not delete based on the
+  pattern alone.
+- Provide access to a dedicated admin test account or create a clearly
+  identified test event in an authorized staging/production test environment
+  to verify the deployed booking, history, owner-cancellation, and
+  seat-restoration flow. Existing customer events must not be used.
+- The historical trailer omissions cannot be corrected without rewriting
+  published commits; keep the history unchanged and disclose the established
+  missing trailer and the commits whose AI involvement is unknown. The
+  unmerged draft branch can be corrected before any future publication only
+  with the repository owner's authorization.
+- Update and merge the verified candidate to PR #1, then deploy and recheck
+  the live API. The pre-deployment `GET /api/events/search` check returned
+  HTTP 404; a passing local test is not production verification.
+- Confirm the assessment receipt date from the original message or submission
+  instructions before asserting that the initial commit date satisfies any
+  receipt-relative history requirement.

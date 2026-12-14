@@ -3,7 +3,10 @@ import { MemoryStore, type Store } from "express-rate-limit";
 import helmet from "helmet";
 import { createAuthRouter } from "./auth/auth.routes";
 import type { AuthService } from "./auth/auth.service";
-import { createBookingRouter } from "./bookings/booking.routes";
+import {
+  createBookingRouter,
+  createEventBookingRouter
+} from "./bookings/booking.routes";
 import type { BookingServiceContract } from "./bookings/booking.types";
 import { createEventRouter } from "./events/event.routes";
 import type {
@@ -74,6 +77,15 @@ export function createApp(
         options.bookings.jwtSecret
       )
     );
+    if (options.events) {
+      app.use(
+        "/api/events",
+        createEventBookingRouter(
+          options.bookings.service,
+          options.bookings.jwtSecret
+        )
+      );
+    }
   }
 
   const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {

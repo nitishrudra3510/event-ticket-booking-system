@@ -19,6 +19,10 @@ import {
 } from "./booking.validators";
 import type { BookingServiceContract } from "./booking.types";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function handleBookingError(
   error: unknown,
   response: Response,
@@ -62,8 +66,13 @@ function handleBookingError(
 }
 
 export function createBookingController(service: BookingServiceContract) {
-  const create: RequestHandler = async (req, res, next) => {
-    const input = validateCreateBookingInput(req.body);
+  async function submit(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+    body: unknown
+  ): Promise<void> {
+    const input = validateCreateBookingInput(body);
     if (!input.valid) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid booking data");
       return;
@@ -79,6 +88,33 @@ export function createBookingController(service: BookingServiceContract) {
     } catch (error) {
       handleBookingError(error, res, next);
     }
+  }
+
+  const create: RequestHandler = (req, res, next) =>
+    submit(req, res, next, req.body);
+
+  const createForEvent: RequestHandler = (req, res, next) => {
+    const body: unknown = req.body;
+    if (!isRecord(body)) {
+      return submit(req, res, next, body);
+    }
+
+    const hasTickets = Object.hasOwn(body, "tickets");
+    const hasQuantity = Object.hasOwn(body, "quantity");
+    if (
+      Object.keys(body).some(
+        (key) => key !== "tickets" && key !== "quantity"
+      ) ||
+      (hasTickets && hasQuantity)
+    ) {
+      return submit(req, res, next, body);
+    }
+
+    const normalizedBody = {
+      eventId: req.params.id,
+      quantity: hasTickets ? body.tickets : body.quantity
+    };
+    return submit(req, res, next, normalizedBody);
   };
 
   const listMine: RequestHandler = async (req, res, next) => {
@@ -120,5 +156,5 @@ export function createBookingController(service: BookingServiceContract) {
     }
   };
 
-  return { create, listMine, cancel };
+  return { create, createForEvent, listMine, cancel };
 }

@@ -15,7 +15,8 @@ export function EventsPage() {
     name: "",
     venue: "",
     category: "",
-    date: "",
+    startDate: "",
+    endDate: "",
     minPrice: "",
     maxPrice: ""
   });
@@ -27,14 +28,23 @@ export function EventsPage() {
     if (draft.name.trim()) next.name = draft.name.trim();
     if (draft.venue.trim()) next.venue = draft.venue.trim();
     if (draft.category.trim()) next.category = draft.category.trim();
-    if (draft.date) next.date = draft.date;
+    if (draft.startDate) next.startDate = draft.startDate;
+    if (draft.endDate) next.endDate = draft.endDate;
     if (draft.minPrice !== "") next.minPrice = Number(draft.minPrice);
     if (draft.maxPrice !== "") next.maxPrice = Number(draft.maxPrice);
     setFilters(next);
   }
 
   function clearSearch() {
-    setDraft({ name: "", venue: "", category: "", date: "", minPrice: "", maxPrice: "" });
+    setDraft({
+      name: "",
+      venue: "",
+      category: "",
+      startDate: "",
+      endDate: "",
+      minPrice: "",
+      maxPrice: ""
+    });
     setFilters(emptyFilters);
   }
 
@@ -69,7 +79,7 @@ export function EventsPage() {
           </span>
           <div>
             <h2 id="event-search-title" className="font-bold text-slate-950">Find the right event</h2>
-            <p className="text-xs text-slate-500">Search by name, venue, category, date, or price</p>
+            <p className="text-xs text-slate-500">Search by name, venue, category, date range, or price</p>
           </div>
         </div>
         <form onSubmit={search} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -95,11 +105,18 @@ export function EventsPage() {
             onChange={(event) => setDraft({ ...draft, category: event.target.value })}
           />
           <TextField
-            id="search-date"
-            label="Event date"
+            id="search-start-date"
+            label="From date"
             type="date"
-            value={draft.date}
-            onChange={(event) => setDraft({ ...draft, date: event.target.value })}
+            value={draft.startDate}
+            onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
+          />
+          <TextField
+            id="search-end-date"
+            label="To date"
+            type="date"
+            value={draft.endDate}
+            onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
           />
           <TextField
             id="min-price"

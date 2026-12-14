@@ -27,6 +27,27 @@ function getEventId(request: Request): string | null {
   return typeof id === "string" && id.length > 0 ? id : null;
 }
 
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null && !Array.isArray(input);
+}
+
+function normalizeSeatAdditionInput(input: unknown): unknown {
+  if (!isRecord(input)) {
+    return input;
+  }
+
+  const hasSeats = Object.hasOwn(input, "seats");
+  const hasQuantity = Object.hasOwn(input, "quantity");
+  if (
+    Object.keys(input).some((key) => key !== "seats" && key !== "quantity") ||
+    (hasSeats && hasQuantity)
+  ) {
+    return input;
+  }
+
+  return { quantity: hasSeats ? input.seats : input.quantity };
+}
+
 function handleEventError(
   error: unknown,
   response: Response,
@@ -113,7 +134,7 @@ export function createEventController(service: EventServiceContract) {
   };
 
   const addSeats: RequestHandler = async (req, res, next) => {
-    const input = validateSeatAddition(req.body);
+    const input = validateSeatAddition(normalizeSeatAdditionInput(req.body));
     if (!input.valid) {
       sendApiError(res, 400, "VALIDATION_ERROR", "Invalid seat quantity");
       return;

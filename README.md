@@ -9,8 +9,8 @@ organized as independent React and Express applications backed by PostgreSQL.
 ### Attendees
 
 - Register and sign in.
-- Browse upcoming events and search by name, venue, category, event date, and
-  ticket price.
+- Browse upcoming events and search by name, venue, category, inclusive date
+  range, and ticket price range.
 - View an event and book available tickets.
 - Review personal bookings and cancel an eligible booking.
 
@@ -234,8 +234,12 @@ after its production build.
 ## Render deployment
 
 The root [`render.yaml`](render.yaml) prepares the existing backend Web Service
-and frontend Static Site. It intentionally disables automatic deployment so
-that syncing the Blueprint does not itself deploy code.
+and frontend Static Site. Both services set `autoDeployTrigger: commit`, so
+commits on their connected branch trigger automatic deployments. After a
+verified merge, confirm that both deployments complete and test the live API
+routes; a successful health check alone is not sufficient. See
+[`TEST_REPORT.md`](TEST_REPORT.md) for deployment evidence and outstanding
+verification.
 
 The backend service uses root directory `backend`, build command
 `npm install --include=dev && npm run prisma:generate && npm run build`, start
@@ -268,10 +272,15 @@ production. Do not place database credentials or admin credentials in
 `render.yaml`; `DATABASE_URL` is intentionally prompted for during Blueprint
 setup.
 
-Backend integration tests use the configured `DATABASE_URL` and create
-temporary test records. Point it at a disposable development/test database,
-not production, when running the suite. For the verified results, see
-[`TEST_REPORT.md`](TEST_REPORT.md).
+PostgreSQL integration tests require `TEST_DATABASE_URL`; they never fall back
+to `DATABASE_URL`. The safety guard requires a local host (`localhost`,
+`127.0.0.1`, or `::1`), a database name containing `test`, and rejects Render
+hosts or a target matching the configured application database. Configure it
+in the ignored `backend/.env` to point to a dedicated local test database, not
+the normal development or production database. Apply migrations to that test
+database only, then run `npm --prefix backend run test:integration`. The
+regular `npm --prefix backend test` command excludes PostgreSQL integration
+tests. For the latest verification results, see [`TEST_REPORT.md`](TEST_REPORT.md).
 
 ## API overview
 
@@ -285,15 +294,20 @@ Protected requests send the access token as
 | `POST` | `/api/auth/register` | Public | Register with `name`, `email`, and `password`; returns a safe user, not a token |
 | `POST` | `/api/auth/login` | Public | Sign in with `email` and `password`; returns a safe user and one-hour access token |
 | `GET` | `/api/events` | Public | List upcoming events and apply search/filter query parameters |
+| `GET` | `/api/events/search` | Public | Search upcoming events with the same validated filters |
 | `GET` | `/api/events/admin/history` | Admin | Paginated event history with search/filter query parameters |
 | `GET` | `/api/events/admin/:id` | Admin | Retrieve one event for administration |
 | `POST` | `/api/events` | Admin | Create an event |
-| `PATCH` | `/api/events/:id` | Admin | Update event fields |
+| `PUT` | `/api/events/:id` | Admin | Update event fields |
 | `DELETE` | `/api/events/:id` | Admin | Delete an event; responds with `204` on success |
-| `POST` | `/api/events/:id/seats` | Admin | Add seats using `{ "quantity": <positive integer> }` |
-| `POST` | `/api/bookings` | Authenticated user | Book using `{ "eventId": "...", "quantity": <positive integer> }` |
-| `GET` | `/api/bookings` | Authenticated user | List only the current user's bookings |
+| `POST` | `/api/events/:id/add-seats` | Admin | Add seats using `{ "seats": <positive integer> }` |
+| `POST` | `/api/events/:id/book` | Authenticated user | Book the event using `{ "tickets": <positive integer> }` |
+| `GET` | `/api/bookings/me` | Authenticated user | List only the current user's bookings |
 | `POST` | `/api/bookings/:id/cancel` | Booking owner | Cancel an eligible booking |
+
+For compatibility, the existing `PATCH /api/events/:id`,
+`POST /api/events/:id/seats`, `POST /api/bookings`, and `GET /api/bookings`
+routes remain available.
 
 Login limits failed attempts to 10 per IP per 15-minute window and responds
 with `429 RATE_LIMITED`. Successful logins do not count toward the limit. In
@@ -317,14 +331,16 @@ Event creation requires `code`, `title`, `category`, `venue`, `startsAt`,
 Dates are ISO 8601 timestamps. Ticket prices are non-negative with at most two
 decimal places. Event codes are unique.
 
-`GET /api/events` supports `name` (matches the event title), `venue`,
-`category`, `date` (`YYYY-MM-DD`, interpreted in UTC), and inclusive
-`minPrice`/`maxPrice` filters. It returns upcoming events only. There is no
-single-event `GET /api/events/:id` endpoint; the frontend resolves event detail
-pages from the public event listing.
+`GET /api/events/search` supports `name` (matches the event title), `venue`,
+`category`, inclusive `startDate` and `endDate` (`YYYY-MM-DD`, interpreted as
+UTC calendar days), and inclusive `minPrice`/`maxPrice` filters. Either date
+bound may be supplied alone. The older `date` parameter remains available for
+an exact UTC calendar day. The endpoint returns upcoming events only. There is
+no single-event `GET /api/events/:id` endpoint; the frontend resolves event
+detail pages from the public event listing.
 
 Administrators can use `GET /api/events/admin/history` to retrieve non-deleted
-events with the same filters as the public listing. It accepts `page` (default
+events with the same filters as the public search. It accepts `page` (default
 `1`), `limit` (default `10`, maximum `50`), and `timeframe` (`all`, `upcoming`,
 or `past`; defaults to `all`). Search and price/date filters are applied before
 the total is counted. The response retains `data.events` and adds pagination
@@ -385,26 +401,41 @@ time. Events do not have a cancellation status in the current data model.
 
 ## Screenshots
 
-- [`screenshots/login-page.png`](screenshots/login-page.png) — login screen.
-- [`screenshots/registration-page.png`](screenshots/registration-page.png) — registration screen.
+- [`screenshots/registration-page.png`](screenshots/registration-page.png) —
+  registration page.
 - [`screenshots/event-listing-empty.png`](screenshots/event-listing-empty.png) —
   public event listing, search/filter form, and empty-results state.
+- [`screenshots/login-page-e2e.png`](screenshots/login-page-e2e.png) —
+  local login form with no credentials entered.
+- [`screenshots/event-listing-e2e.png`](screenshots/event-listing-e2e.png),
+  [`screenshots/event-details-e2e.png`](screenshots/event-details-e2e.png),
+  [`screenshots/booking-confirmation-e2e.png`](screenshots/booking-confirmation-e2e.png),
+  [`screenshots/my-bookings-e2e.png`](screenshots/my-bookings-e2e.png), and
+  [`screenshots/my-bookings-cancelled-e2e.png`](screenshots/my-bookings-cancelled-e2e.png)
+  show a local synthetic event and its booking lifecycle.
+- [`screenshots/admin-dashboard-e2e.png`](screenshots/admin-dashboard-e2e.png)
+  shows the local administrator dashboard and synthetic event.
 
-The repository does not include persistent demo users or seeded demo events.
-The booking, booking-confirmation, My Bookings, and admin workflows were tested
-locally, but dedicated screenshots of those screens are not currently included.
+The `*-e2e.png` files are local verification screenshots, not screenshots of
+the deployed production application. The older
+[`screenshots/login-page.png`](screenshots/login-page.png) still shows the
+registration form; use `login-page-e2e.png` for the login screen.
 
 ## My AI Usage
 
-AI assistance was used during development of the environment setup, database
-schema and migrations, authentication, event and booking APIs, frontend, tests,
-and verification. The developer provided staged requirements, including the
-requested test-driven workflow; AI assistance was used to implement and check
-the work. The available development record documents automated tests, builds,
-type checks, Prisma validation, and a live integration run. This does not claim
-that every generated suggestion was accepted unchanged or that every line
-received a separate manual review.
+The AI tools used were ChatGPT and GitHub Copilot in Visual Studio Code.
+ChatGPT was used to clarify requirements, discuss implementation and testing
+approaches, and troubleshoot issues. Copilot assisted with code and test
+changes across the backend, frontend, and project documentation. The developer
+provided the project requirements and directed the implementation and
+verification work. The available development record documents automated
+tests, builds, type checks, Prisma validation, and local integration checks.
+This does not claim that every generated suggestion was accepted unchanged or
+that every line received a separate manual review.
 
 The original exported AI conversations are not present in this repository.
-This section is a disclosure, not a replacement transcript; the exact original
-exports still need to be supplied by the developer.
+See [`prompts/AI_CHAT_HISTORY_README.md`](prompts/AI_CHAT_HISTORY_README.md) for
+the verified inventory and manual export requirements. The assessment also
+requires an author-written reflection on AI's impact; none is supplied here.
+Add that reflection in the author's own words. This disclosure is not a
+replacement transcript or reflection.

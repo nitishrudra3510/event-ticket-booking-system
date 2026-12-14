@@ -222,7 +222,8 @@ describe("event discovery", () => {
     fireEvent.change(screen.getByLabelText("Event name"), { target: { value: "Rooftop" } });
     fireEvent.change(screen.getByLabelText("Venue"), { target: { value: "Skylight" } });
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Music" } });
-    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2032-06-18" } });
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2032-06-18" } });
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2032-06-20" } });
     fireEvent.change(screen.getByLabelText("Minimum price"), { target: { value: "10" } });
     fireEvent.change(screen.getByLabelText("Maximum price"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Search events" }));
@@ -232,7 +233,8 @@ describe("event discovery", () => {
         name: "Rooftop",
         venue: "Skylight",
         category: "Music",
-        date: "2032-06-18",
+        startDate: "2032-06-18",
+        endDate: "2032-06-20",
         minPrice: 10,
         maxPrice: 30
       });
@@ -309,22 +311,22 @@ describe("ticket booking", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Not enough seats are available");
   });
 
-  it("does not offer booking for sold-out events", async () => {
+  it("disables booking for sold-out events", async () => {
     mocks.listEvents.mockResolvedValueOnce([{ ...eventFixture, availableSeats: 0 }]);
     renderApp(`/events/${eventFixture.id}`, regularUser);
 
     expect(await screen.findByText("This event is sold out.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Book tickets" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
   });
 
-  it("does not offer booking after an event has started", async () => {
+  it("disables booking after an event has started", async () => {
     mocks.listEvents.mockResolvedValueOnce([
       { ...eventFixture, startsAt: new Date(Date.now() - 60_000).toISOString() }
     ]);
     renderApp(`/events/${eventFixture.id}`, regularUser);
 
     expect(await screen.findByText("Booking is closed because this event has started.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Book tickets" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Booking closed" })).toBeDisabled();
     expect(mocks.createBooking).not.toHaveBeenCalled();
   });
 });
@@ -485,6 +487,12 @@ describe("admin event management", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "Filtered" }
     });
+    fireEvent.change(screen.getByLabelText("From date"), {
+      target: { value: "2032-06-18" }
+    });
+    fireEvent.change(screen.getByLabelText("To date"), {
+      target: { value: "2032-06-20" }
+    });
     fireEvent.click(screen.getByRole("button", { name: "Search history" }));
 
     expect(
@@ -492,7 +500,14 @@ describe("admin event management", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
     expect(mocks.listAdminEvents).toHaveBeenLastCalledWith(
-      { name: "Filtered", page: 1, limit: 10, timeframe: "upcoming" },
+      {
+        name: "Filtered",
+        startDate: "2032-06-18",
+        endDate: "2032-06-20",
+        page: 1,
+        limit: 10,
+        timeframe: "upcoming"
+      },
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
   });

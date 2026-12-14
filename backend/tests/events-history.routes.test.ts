@@ -166,13 +166,18 @@ describe("admin event history route", () => {
 
     const valid = await request(app)
       .get(
-        "/api/events/admin/history?name=Event&minPrice=10&page=3&limit=25&timeframe=past"
+        "/api/events/admin/history?name=Event&startDate=2030-04-01&endDate=2030-04-30&minPrice=10&page=3&limit=25&timeframe=past"
       )
       .set("Authorization", authorization);
 
     expect(valid.status).toBe(200);
     expect(historyService.listAll).toHaveBeenCalledWith({
-      filters: { name: "Event", minPrice: 10 },
+      filters: {
+        name: "Event",
+        startDate: "2030-04-01",
+        endDate: "2030-04-30",
+        minPrice: 10
+      },
       page: 3,
       pageSize: 25,
       timeframe: "past"
