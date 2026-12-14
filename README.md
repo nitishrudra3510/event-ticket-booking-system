@@ -406,7 +406,8 @@ time. Events do not have a cancellation status in the current data model.
 - [`screenshots/event-listing-empty.png`](screenshots/event-listing-empty.png) —
   public event listing, search/filter form, and empty-results state.
 - [`screenshots/login-page-e2e.png`](screenshots/login-page-e2e.png) —
-  local login form with no credentials entered.
+  partial local sign-in screen capture; it is not evidence of a complete
+  login flow.
 - [`screenshots/event-listing-e2e.png`](screenshots/event-listing-e2e.png),
   [`screenshots/event-details-e2e.png`](screenshots/event-details-e2e.png),
   [`screenshots/booking-confirmation-e2e.png`](screenshots/booking-confirmation-e2e.png),
@@ -416,10 +417,10 @@ time. Events do not have a cancellation status in the current data model.
 - [`screenshots/admin-dashboard-e2e.png`](screenshots/admin-dashboard-e2e.png)
   shows the local administrator dashboard and synthetic event.
 
-The `*-e2e.png` files are local verification screenshots, not screenshots of
-the deployed production application. The older
-[`screenshots/login-page.png`](screenshots/login-page.png) still shows the
-registration form; use `login-page-e2e.png` for the login screen.
+The `*-e2e.png` files are local screenshots, not screenshots of the deployed
+production application. Some are partial captures; use the test report for
+the actual verification evidence. The deleted `screenshots/login-page.png`
+was not a login screen and is not referenced here.
 
 ## My AI Usage
 
@@ -433,9 +434,13 @@ tests, builds, type checks, Prisma validation, and local integration checks.
 This does not claim that every generated suggestion was accepted unchanged or
 that every line received a separate manual review.
 
-The original exported AI conversations are not present in this repository.
-See [`prompts/AI_CHAT_HISTORY_README.md`](prompts/AI_CHAT_HISTORY_README.md) for
-the verified inventory and manual export requirements. The assessment also
-requires an author-written reflection on AI's impact; none is supplied here.
-Add that reflection in the author's own words. This disclosure is not a
-replacement transcript or reflection.
+The repository includes a sanitized Copilot transcript derivative and a
+ChatGPT context summary, neither of which is an original export. The raw
+Copilot JSON export is intentionally absent; no official ChatGPT export or
+complete original ChatGPT transcripts are included. See
+[`prompts/README.md`](prompts/README.md) for the inventory. The assessment
+also requires an author-written reflection on AI's impact; none is supplied
+here. Add that reflection in the author's own words. This disclosure is not
+a replacement transcript or reflection. The fuller disclosure and evidence
+status are in [`AI_USAGE.md`](AI_USAGE.md) and
+[`AI_EVIDENCE_CHECKLIST.md`](AI_EVIDENCE_CHECKLIST.md).

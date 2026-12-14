@@ -14,8 +14,9 @@ export const api = axios.create({
 });
 
 export function isMissingApiRoute(error: unknown): boolean {
+  if (!axios.isAxiosError<ApiErrorBody>(error)) return false;
   return (
-    axios.isAxiosError<ApiErrorBody>(error) && error.response?.status === 404
+    error.response?.status === 404 && !error.response.data?.error?.code
   );
 }
 

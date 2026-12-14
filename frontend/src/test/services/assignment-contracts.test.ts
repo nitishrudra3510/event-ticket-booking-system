@@ -62,19 +62,21 @@ describe("Incubyte assignment API contracts", () => {
       });
 
     const events = await listEvents({
+      date: "2032-06-19",
       startDate: "2032-06-18",
       endDate: "2032-06-20"
     });
 
     expect(apiMock.get).toHaveBeenNthCalledWith(1, "/events/search", {
       params: {
+        date: "2032-06-19",
         startDate: "2032-06-18",
         endDate: "2032-06-20"
       },
       signal: undefined
     });
     expect(apiMock.get).toHaveBeenNthCalledWith(2, "/events", {
-      params: {},
+      params: { date: "2032-06-19" },
       signal: undefined
     });
     expect(events.map((event) => event.id)).toEqual(["inside"]);
@@ -88,6 +90,26 @@ describe("Incubyte assignment API contracts", () => {
 
     await expect(listEvents()).rejects.toMatchObject({
       response: { status: 500 }
+    });
+    expect(apiMock.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not treat a structured resource 404 as a missing API route", async () => {
+    apiMock.get.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 404,
+        data: {
+          error: {
+            code: "EVENT_NOT_FOUND",
+            message: "Event was not found"
+          }
+        }
+      }
+    });
+
+    await expect(listEvents()).rejects.toMatchObject({
+      response: { status: 404 }
     });
     expect(apiMock.get).toHaveBeenCalledTimes(1);
   });

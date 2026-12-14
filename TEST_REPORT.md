@@ -5,19 +5,25 @@
 PR #1 was merged to `master` on 2026-12-14. GitHub reports merge commit
 `0c64ecbef6b011d7c7961ab8730f9b18303eaf04`, with PR head
 `f6ba4c1d823f17064ad0c3828c384565865ba0d1`.
+Documentation PR #2 was subsequently merged as
+`fbed3a8ba2d4d1c74ad0c732ffdabdf12c4bcdc2`. The current local checkout is
+on `final-submission-review` at the same commit as `origin/master`; the saved
+stash remains intact. Local worktree changes are not published. The text
+conflict markers have been reconciled and verified, but the index still has
+unmerged entries because this review was not authorized to stage resolutions.
 
 Post-merge live checks:
 
 | Check | Result |
 | --- | --- |
-| Frontend root | **PASS** — HTTP 200; the deployed page rendered. |
-| Frontend event list/search | **PASS** — the page displayed two events; searching `Winter Jazz Showcase` showed one matching event. |
+| Frontend root (`https://event-ticket-booking-frontend-0ikl.onrender.com/`) | **PASS** — latest read-only HTTP check returned 200; a prior post-deployment browser check rendered the page. |
+| Frontend event list/search | **PASS** — the post-PR #1 browser check displayed two events; searching `Winter Jazz Showcase` showed one match. Latest API recheck returned zero current upcoming events; event counts change over time. |
 | Event details | **PASS** — public event metadata, ticket price, availability, and sign-in-to-book control rendered. |
 | Frontend bundle configuration | **PASS** — deployed JS contains the Render backend `/api` URL and `/events/search` route. |
-| Backend `/health` | **PASS** — HTTP 200, `{"status":"ok"}`. |
-| `GET /api/events` | **PASS** — HTTP 200, two events in the expected response shape. |
-| `GET /api/events/search` | **PASS** — HTTP 200, two events in the expected response shape. |
-| Combined exact-date and inclusive-range search | **PASS** — HTTP 200, two events for `date=2026-12-14&startDate=2026-12-14&endDate=2026-12-14`. |
+| Backend health (`https://event-ticket-booking-system-r366.onrender.com/health`) | **PASS** — latest read-only check returned HTTP 200 and `{"status":"ok"}`. |
+| `GET /api/events` | **PASS** — latest read-only check returned HTTP 200 with a valid event-list response shape and zero current upcoming events. |
+| `GET /api/events/search` | **PASS** — latest read-only check returned HTTP 200 with a valid event-list response shape. |
+| Combined exact-date and inclusive-range search | **PASS** — HTTP 200 with a valid empty result for `date=2026-12-14&startDate=2026-12-14&endDate=2026-12-14`. |
 | Live registration/login | **NOT TESTED** — no live credentials were used or created during post-merge verification. |
 | Production booking/cancellation lifecycle | **BLOCKED** — no dedicated authorized test account/event was available; no production write was made. |
 
@@ -26,8 +32,57 @@ accounts, and bookings were not modified. The previously created synthetic
 production account remains unlocated and not deleted because Render/database
 admin access is unavailable; see the pre-merge account-cleanup evidence below.
 
-Latest full verification, run on 2026-12-14 in the isolated PR candidate
-after resolving the first Sourcery review findings:
+## Current uncommitted-worktree verification (2026-12-14)
+
+These commands were run against the local worktree based on
+`final-submission-review` at `fbed3a8`, matching `origin/master`. Local
+changes are not deployed or published. The test results include the resolved
+working-tree contents; Git still reports unmerged index entries because no
+conflict resolution was staged. The pre-existing staged deletion of
+`screenshots/login-page.png` remains untouched.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix backend test -- --runInBand` | **PASS** — 20 suites, 197 tests |
+| `npm --prefix backend run test:integration -- --runInBand` | **PASS** — 1 suite, 17 PostgreSQL integration tests |
+| `npm --prefix frontend test` | **PASS** — 2 files, 43 tests |
+| `npm --prefix backend run build` | **PASS** |
+| `cd backend && npx tsc --noEmit -p tsconfig.test.json` | **PASS** |
+| `cd backend && npx prisma validate` | **PASS** |
+| `npm --prefix backend test -- --runInBand tests/events.validators.test.ts tests/events.repository.test.ts` | **PASS** — 2 suites, 39 tests |
+| `npm --prefix frontend test -- src/test/services/assignment-contracts.test.ts` | **PASS** — 1 file, 12 tests |
+| `npm --prefix frontend run typecheck` | **PASS** |
+| `VITE_API_BASE_URL=https://event-ticket-booking-system-r366.onrender.com/api npm --prefix frontend run build` | **PASS** |
+| Render YAML validation with Ruby | **PASS** |
+| `git diff --check` | **PASS** |
+
+The integration test target was verified without displaying connection
+credentials: `TEST_DATABASE_URL` points to local `event_ticket_booking_test`,
+distinct from local `DATABASE_URL` database `event_ticket_booking`. After the
+suite, counts were zero for temporary integration users, events, and related
+bookings. The suite logs `Unhandled request error` during its expected
+transaction-failure test; all 17 tests pass.
+
+The combined exact-date/range regression was observed failing before the
+implementation fix: the validator rejected a valid combination. The
+repository also ignored the range whenever `date` was present. After changing
+the validator to accept both and applying the intersection of their UTC day
+bounds, the targeted command
+`npm --prefix backend test -- --runInBand tests/events.validators.test.ts tests/events.repository.test.ts`
+passed 2 suites and 39 tests.
+
+The changed/untracked text-file scan found no live API keys, private keys,
+JWTs, or production credentials. False positives were test-only generated
+JWT secrets, non-routable example addresses, and the canonical public Copilot
+co-author address. The transcript contained temporary test passwords,
+personal email references, and local account paths; those were redacted from
+the derivative. Visual review of the new screenshots found no populated
+credentials or personal customer data; screenshot captures are synthetic and
+several are partial.
+
+Verification in the isolated PR candidate after resolving the first Sourcery
+review findings (historical snapshot; current local-worktree checks are listed
+in the current-worktree verification section above):
 
 | Command | Result |
 | --- | --- |
@@ -79,7 +134,6 @@ documentation updates are preserved and unstaged.
 `cd backend && npm test -- --listTests` lists the normal unit/route suites and
 excludes `bookings.postgres.test.ts`. `cd backend && npm run test:integration
 -- --listTests` selects only that PostgreSQL integration suite.
-
 ## Pull request review follow-up
 
 The first pushed candidate commit, `8cdd370`, passed the Sourcery review
@@ -87,10 +141,13 @@ check, which raised three comments. Two findings were fixed in follow-up
 commit `f6ba4c1`, which is included in the merged PR, and verified with
 regression coverage:
 
-- The frontend now falls back to the existing event list, booking, booking
-  history, PATCH update, and seat-add routes when a newer endpoint returns
-  HTTP 404. Date-range fallback filtering is applied client-side. Non-404
-  errors are propagated. The assignment-contract suite passes 11 tests.
+- The frontend falls back to the existing event list, booking, booking
+  history, PATCH update, and seat-add routes when a newer endpoint is absent.
+  Date filtering is applied client-side for the legacy event list. Structured
+  resource 404s and non-404 errors are propagated rather than triggering a
+  fallback. The isolated PR candidate's assignment-contract suite passed 11
+  tests; the current uncommitted suite has 12 tests and covers this structured
+  404 regression.
 - `validateEventQuery` now accepts exact-date and date-range filters together;
   the validator suite passes 32 tests.
 
@@ -210,10 +267,11 @@ concurrency, and transaction rollback. The sold-out regression test added
 for this run verified zero bookings and unchanged inventory with
 `availableSeats` not exceeding `totalSeats`.
 
-The frontend suite passed 36 tests, including client quantity validation and
-disabled booking controls for sold-out and started events. These local UI,
-API, database, and automated checks do **not** establish a successful
-booking against the deployed production service.
+The current frontend suite passed 43 tests, including client quantity
+validation, disabled booking controls for sold-out and started events, and
+legacy-route fallbacks only when assignment routes are absent. These local UI,
+API, database, and automated checks do **not** establish a successful booking
+against the deployed production service.
 
 The pre-review local regression snapshot also verified the
 assignment-compatible API contracts and inclusive UTC `startDate`/`endDate`
@@ -225,37 +283,46 @@ compatibility. Frontend contract tests cover the corresponding client routes
 and payloads. A PUT CORS preflight regression test passed. The added
 date-range, contract, and preflight regressions were observed failing before
 their fixes and passing afterward. That earlier snapshot had 36 frontend and
-195 backend tests. The latest post-review counts are 42 frontend and 196
-backend tests, as listed at the top of this report.
+195 backend tests. The later isolated PR-candidate snapshot had 42 frontend
+and 196 backend tests. The current uncommitted worktree passes 43 frontend and
+197 backend tests, recorded in the current-worktree section above.
 
 The local responsive check measured a 320 CSS-pixel viewport without
 horizontal overflow. This is a local browser check, not a deployed-device
 matrix.
 
-The local browser run produced seven new screenshots: `login-page-e2e.png`,
+The local browser run produced seven new E2E screenshots: `login-page-e2e.png`,
 `event-listing-e2e.png`, `event-details-e2e.png`,
 `booking-confirmation-e2e.png`, `my-bookings-e2e.png`,
 `my-bookings-cancelled-e2e.png`, and `admin-dashboard-e2e.png`. They depict
-local synthetic data only and are not deployed-production evidence.
+local synthetic data only and are not deployed-production evidence. Visual
+review found that several captures are partial or clipped; they are
+illustrative only and do not independently prove a complete flow.
+A separate timestamped registration screenshot is also present; it has blank
+fields, duplicates the existing registration evidence, and is not referenced
+as an independent test result.
 
-## AI conversation export inventory
+## AI conversation evidence inventory
 
-- The root `prompts/` folder contains only
-  [`prompts/AI_CHAT_HISTORY_README.md`](prompts/AI_CHAT_HISTORY_README.md);
-  no original ChatGPT or Copilot transcript exports were found.
-- No project-related ChatGPT export was found in the common local export
-  folders searched. A 2023 AIPRM-format ChatGPT export was unrelated and was
-  not copied.
-- The project-matched VS Code workspace had no `chatSessions` export files.
-  Internal Copilot session-state data exists locally but was not copied or
-  called a complete export.
-- Manual export from ChatGPT and VS Code Copilot Chat remains required for
-  the original project conversations. Review any exports for secrets and
-  private information before adding them.
-- For ChatGPT, use the account's **Settings → Data controls → Export data**,
-  download the archive, and add only verified project conversations. For
-  Copilot, export/copy the original project chats from the VS Code Chat
-  history if they are still available.
+- [`prompts/copilot-session-transcript.md`](prompts/copilot-session-transcript.md)
+  is a sanitized derivative with 67 exchange sections. Local account paths,
+  personal email addresses, and temporary test passwords were redacted. The
+  raw source export is absent, so completeness and fidelity cannot be
+  independently verified from this repository.
+- [`prompts/chatgpt-context-record.md`](prompts/chatgpt-context-record.md) is
+  a summary of accessible ChatGPT context, not an original transcript or
+  official account export.
+- `prompts/copilot-original-export.json` is absent intentionally and must not
+  be restored or published. No official ChatGPT export or complete original
+  ChatGPT project transcripts are included.
+- See [`prompts/README.md`](prompts/README.md),
+  [`AI_USAGE.md`](AI_USAGE.md), and
+  [`AI_EVIDENCE_CHECKLIST.md`](AI_EVIDENCE_CHECKLIST.md) for the disclosure
+  and remaining user requirements.
+- The transcript derivative was scanned for secrets and personal-data
+  indicators. Test credentials, personal email addresses, and local account
+  paths found in the derivative were redacted. No live credentials are
+  reported as included.
 
 ## Git co-author trailer audit (pre-merge snapshot)
 
@@ -339,9 +406,25 @@ attribution is inferred. Merge commit `0c64ecb` was generated by GitHub for
 the authorized PR merge; no separate AI co-author attribution is assigned
 to that integration commit.
 
+## Git history after documentation PR #2
+
+The published `origin/master` at `fbed3a8` contains 25 commits: 11 have a
+Copilot co-author trailer and 14 do not. Three trailer-bearing commits have
+two blank lines before the trailer; eight have one. The 14 without trailers
+include the PR #1 merge `0c64ecb`, the PR #2 merge `fbed3a8`, six existing
+PR-branch commits, four original documentation commits, `19ead41`, and
+`5f372a9`. AI involvement is established for `19ead41` but not for
+`5f372a9` or the previously identified documentation/PR-branch commits.
+No published history was changed.
+
 ## Remaining manual requirements
 
 - Export and review the original project ChatGPT and Copilot conversations.
+- The raw Copilot JSON export is intentionally absent from the repository;
+  provide original exports privately if the assessment requires them, and do
+  not publish the raw file.
+- Add the author's own AI-impact reflection in their own words; none is
+  included or invented here.
 - A trusted operator with Render admin/database access must locate the
   account matching both `name = 'Copilot Submission Verification'` and
   `email LIKE 'copilot-live-check-%@example.invalid'`, confirm it was created

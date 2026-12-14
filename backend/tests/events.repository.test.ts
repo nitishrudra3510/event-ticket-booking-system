@@ -123,6 +123,30 @@ describe("PrismaEventRepository", () => {
     });
   });
 
+  it("intersects an exact date with an inclusive date range", async () => {
+    const { repository, findMany } = createRepository();
+    findMany.mockResolvedValueOnce([storedEvent(10, 10)]);
+
+    await repository.listUpcoming(
+      {
+        date: "2030-04-15",
+        startDate: "2030-04-16",
+        endDate: "2030-04-30"
+      },
+      new Date("2030-03-01T00:00:00.000Z")
+    );
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        startsAt: {
+          gte: new Date("2030-04-16T00:00:00.000Z"),
+          lt: new Date("2030-04-16T00:00:00.000Z")
+        }
+      },
+      orderBy: { startsAt: "asc" }
+    });
+  });
+
   it("applies upcoming and past timeframes in the database filters", async () => {
     const { repository, findMany, count } = createRepository();
     const now = new Date("2030-04-15T18:00:00.000Z");
