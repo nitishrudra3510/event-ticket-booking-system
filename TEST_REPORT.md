@@ -1,5 +1,31 @@
 # Test Report
 
+## Current status (2026-12-14, after merge and deployment)
+
+PR #1 was merged to `master` on 2026-12-14. GitHub reports merge commit
+`0c64ecbef6b011d7c7961ab8730f9b18303eaf04`, with PR head
+`f6ba4c1d823f17064ad0c3828c384565865ba0d1`.
+
+Post-merge live checks:
+
+| Check | Result |
+| --- | --- |
+| Frontend root | **PASS** — HTTP 200; the deployed page rendered. |
+| Frontend event list/search | **PASS** — the page displayed two events; searching `Winter Jazz Showcase` showed one matching event. |
+| Event details | **PASS** — public event metadata, ticket price, availability, and sign-in-to-book control rendered. |
+| Frontend bundle configuration | **PASS** — deployed JS contains the Render backend `/api` URL and `/events/search` route. |
+| Backend `/health` | **PASS** — HTTP 200, `{"status":"ok"}`. |
+| `GET /api/events` | **PASS** — HTTP 200, two events in the expected response shape. |
+| `GET /api/events/search` | **PASS** — HTTP 200, two events in the expected response shape. |
+| Combined exact-date and inclusive-range search | **PASS** — HTTP 200, two events for `date=2026-12-14&startDate=2026-12-14&endDate=2026-12-14`. |
+| Live registration/login | **NOT TESTED** — no live credentials were used or created during post-merge verification. |
+| Production booking/cancellation lifecycle | **BLOCKED** — no dedicated authorized test account/event was available; no production write was made. |
+
+No live booking or cancellation was submitted. Existing production events,
+accounts, and bookings were not modified. The previously created synthetic
+production account remains unlocated and not deleted because Render/database
+admin access is unavailable; see the pre-merge account-cleanup evidence below.
+
 Latest full verification, run on 2026-12-14 in the isolated PR candidate
 after resolving the first Sourcery review findings:
 
@@ -25,7 +51,7 @@ that clean-worktree setup issue. A later integration run used the guarded
 local `TEST_DATABASE_URL` and `JWT_SECRET`; all 17 integration tests passed,
 with cleanup verified on the dedicated test database.
 
-## Follow-up verification (2026-12-14)
+## Follow-up verification (2026-12-14, pre-merge snapshot)
 
 Before the first candidate push, these targeted regressions were run:
 
@@ -34,7 +60,7 @@ Before the first candidate push, these targeted regressions were run:
 | `cd backend && npm test -- --runInBand tests/assignment-routes.test.ts tests/events.validators.test.ts tests/events.repository.test.ts tests/cors.test.ts` | **PASS** — 4 suites, 54 tests |
 | Live backend `GET /health` | **PASS** — HTTP 200 |
 | Live backend `GET /api/events` | **PASS** — HTTP 200 |
-| Live backend `GET /api/events/search` | **FAIL** — HTTP 404; not deployed |
+| Live backend `GET /api/events/search` | **FAIL at this snapshot** — HTTP 404 before deployment; post-merge check now passes above |
 
 At the initial comparison, `origin/master` was `aaebda9` and
 `origin/assignment-api-compatibility` was `94aa770`. Draft PR #1 changed five
@@ -57,8 +83,9 @@ excludes `bookings.postgres.test.ts`. `cd backend && npm run test:integration
 ## Pull request review follow-up
 
 The first pushed candidate commit, `8cdd370`, passed the Sourcery review
-check, which raised three comments. Two findings were fixed in the current
-candidate and verified with regression coverage:
+check, which raised three comments. Two findings were fixed in follow-up
+commit `f6ba4c1`, which is included in the merged PR, and verified with
+regression coverage:
 
 - The frontend now falls back to the existing event list, booking, booking
   history, PATCH update, and seat-add routes when a newer endpoint returns
@@ -70,11 +97,12 @@ candidate and verified with regression coverage:
 The idempotency comment is not implemented in this assessment change. Safe
 deduplication of both bookings and admin seat additions needs a persisted
 idempotency-key contract and database migration, neither of which is part of
-the assignment API contract. The limitation is being disclosed in the PR
-thread rather than silently treated as fixed.
+the assignment API contract. This limitation was disclosed in the PR thread
+and is not represented as fixed.
 
-At this point the follow-up fixes are local to the isolated candidate and
-have not yet been pushed. The original `master` worktree remains preserved.
+Before the follow-up push, these fixes were isolated to the candidate
+worktree; PR #1 was then updated and merged. The original local `master`
+worktree remains preserved.
 
 ## Assessment source and first-commit date
 
@@ -101,7 +129,7 @@ The integration suite intentionally exercises an unexpected persistence
 failure, so its successful run includes an `Unhandled request error` log from
 the application error handler.
 
-## Live application verification
+## Live application verification (2026-12-13, pre-merge baseline)
 
 Checks were performed against the deployed services on 2026-12-13:
 
@@ -111,7 +139,7 @@ Checks were performed against the deployed services on 2026-12-13:
 | Backend `/health` | **PASS** — HTTP 200 with `{"status":"ok"}` after the free service completed its cold start. |
 | Upcoming events | **PASS** — `GET /api/events` returned HTTP 200 with two events; the deployed frontend rendered both. |
 | Deployed event search | **PASS, frontend behavior only** — searching for “Winter Jazz Showcase” reduced the visible results to one matching event. |
-| Assessment search API route | **FAIL in current deployment** — `GET /api/events/search` returned HTTP 404. The route and regression tests exist in the local worktree, but the live backend has not received the unmerged API compatibility changes. |
+| Assessment search API route | **FAIL at this pre-merge baseline** — `GET /api/events/search` returned HTTP 404. The post-merge route now returns HTTP 200; see the current-status section above. |
 | Event details | **PASS** — a public detail page rendered event metadata, ticket price, availability, and the sign-in-to-book control. No booking was submitted. |
 | Login and registration pages | **PASS** — both forms rendered in the deployed UI. |
 | Registration submission | **PASS** — a synthetic `@example.invalid` account was submitted and the app displayed “Your account is ready. Sign in to continue.” |
@@ -129,10 +157,10 @@ The exact account was not looked up or deleted; no existing account, event,
 or booking was changed. Do not query the local databases as a substitute for
 the production record.
 
-No deployment, commit, push, or production event/booking modification was
-performed. The live checks establish availability and read-only event
-rendering and frontend filtering, not the assessment search API contract or a
-complete deployed booking journey. The live page also logged that
+At the time of this pre-merge baseline, no deployment, commit, push, or
+production event/booking modification had been performed. The post-merge
+read-only checks now verify the deployed search API and frontend filtering,
+but not a complete deployed booking journey. The live page also logged that
 `frame-ancestors` is ignored in a `<meta>` CSP; the deployed response's HTTP
 security headers were verified in the current read-only check to provide
 `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
@@ -187,16 +215,18 @@ disabled booking controls for sold-out and started events. These local UI,
 API, database, and automated checks do **not** establish a successful
 booking against the deployed production service.
 
-The final local regression run also verified the assignment-compatible API
-contracts and inclusive UTC `startDate`/`endDate` search filters. Backend
+The pre-review local regression snapshot also verified the
+assignment-compatible API contracts and inclusive UTC `startDate`/`endDate`
+search filters. Backend
 route/repository/validator tests cover the canonical booking `{ tickets }`,
 add-seats `{ seats }`, search `/events/search`, update `PUT /events/:id`,
 and booking-history `/bookings/me` contracts while retaining legacy
 compatibility. Frontend contract tests cover the corresponding client routes
 and payloads. A PUT CORS preflight regression test passed. The added
 date-range, contract, and preflight regressions were observed failing before
-their fixes and passing afterward. The final frontend count is 36 and the
-final backend count is 195.
+their fixes and passing afterward. That earlier snapshot had 36 frontend and
+195 backend tests. The latest post-review counts are 42 frontend and 196
+backend tests, as listed at the top of this report.
 
 The local responsive check measured a 320 CSS-pixel viewport without
 horizontal overflow. This is a local browser check, not a deployed-device
@@ -227,7 +257,7 @@ local synthetic data only and are not deployed-production evidence.
   Copilot, export/copy the original project chats from the VS Code Chat
   history if they are still available.
 
-## Git co-author trailer audit
+## Git co-author trailer audit (pre-merge snapshot)
 
 At the time of this report, local `master` is at `350725b` and is four commits
 behind `origin/master` (`aaebda9`); it has no commits ahead. The published
@@ -264,12 +294,12 @@ blank line before the trailer, not two. No published commit was amended or
 rewritten. Local-only `refs/agents/...` contain agent-host checkpoint
 snapshots; these are not part of the published branch history.
 
-The draft [PR #1](https://github.com/nitishrudra3510/event-ticket-booking-system/pull/1),
+At this pre-merge snapshot, the draft [PR #1](https://github.com/nitishrudra3510/event-ticket-booking-system/pull/1),
 “WIP: Align REST API with Incubyte assignment routes,” remains open and
 unmerged. Its head is `94aa770`; its base was `aaebda9`. The local worktree
 contains additional uncommitted changes and is not synchronized to either
 the draft PR head or `origin/master`. No merge, pull, commit, or push was
-performed. The draft branch adds six commits, all without co-author trailers:
+performed. The draft branch then added six commits, all without co-author trailers:
 `e9b5d01`, `7ec7b56`, `b35d9ea`, `36a0a42`, `233ab85`, and `94aa770`.
 The available commit metadata does not establish AI involvement for these
 commits, so no attribution is inferred.
@@ -278,7 +308,8 @@ For future commits, add a co-author trailer only when Copilot actually
 assisted, using its verified identity and two blank lines before the
 trailer. Human-only commits should not receive AI attribution. The two
 historical trailer gaps remain unchanged because rewriting published
-history was prohibited.
+history was prohibited. The PR was later merged; see the current post-merge
+audit below.
 
 Non-destructive format example (documentation only; no commit was created):
 
@@ -288,6 +319,25 @@ chore: example change
 
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 ```
+
+## Git history after PR merge (2026-12-14)
+
+The published `master` history now contains 22 commits and points to merge
+commit `0c64ecb`. Nine commits contain a Copilot co-author trailer: the
+seven pre-existing trailer-bearing commits, `8cdd370`, and `f6ba4c1`.
+`f6ba4c1` has the required two blank lines before the trailer; `8cdd370`
+has one blank line. The seven pre-existing trailer-bearing commits also
+have one blank line. These commits were not rewritten.
+
+Thirteen commits have no trailer: `19ead41`, `5f372a9`, four documentation
+commits on the original `master`, six pre-existing commits from the PR
+branch, and merge commit `0c64ecb`. AI assistance is established for
+`19ead41`, so its missing trailer remains a known historical gap. The
+available evidence does not establish AI involvement for `5f372a9`, the
+four documentation commits, or the six pre-existing PR-branch commits; no
+attribution is inferred. Merge commit `0c64ecb` was generated by GitHub for
+the authorized PR merge; no separate AI co-author attribution is assigned
+to that integration commit.
 
 ## Remaining manual requirements
 
@@ -304,12 +354,7 @@ Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
   seat-restoration flow. Existing customer events must not be used.
 - The historical trailer omissions cannot be corrected without rewriting
   published commits; keep the history unchanged and disclose the established
-  missing trailer and the commits whose AI involvement is unknown. The
-  unmerged draft branch can be corrected before any future publication only
-  with the repository owner's authorization.
-- Update and merge the verified candidate to PR #1, then deploy and recheck
-  the live API. The pre-deployment `GET /api/events/search` check returned
-  HTTP 404; a passing local test is not production verification.
+  missing trailer and the commits whose AI involvement is unknown.
 - Confirm the assessment receipt date from the original message or submission
   instructions before asserting that the initial commit date satisfies any
   receipt-relative history requirement.

@@ -41,10 +41,11 @@ commands, counts, and evidence.
 - [x] Error responses and authorization are exercised in route and service
   tests. CORS preflight permits the required `PUT` method.
 
-**Deployment caveat:** the deployed frontend and public listing load, but the
-deployed backend currently returns HTTP 404 for `GET /api/events/search`.
-The compatible route and other changes are local/unmerged and have not been
-deployed. Do not treat this local pass as a production pass.
+**Deployment evidence:** after PR #1 was merged, the live frontend and backend
+both loaded successfully. `GET /api/events/search` returned HTTP 200 with the
+expected event-list response, and the deployed UI search and event-details
+flow were exercised read-only. Registration/login submissions and the
+production booking/cancellation lifecycle remain unverified.
 
 ## Frontend
 
@@ -64,22 +65,21 @@ deployed. Do not treat this local pass as a production pass.
 
 ## TDD, code quality, and version control
 
-- [x] Focused route, date-range, CORS, and disabled-booking regressions were
-  added before their fixes; they were observed failing before the relevant
-  implementation and passing afterward.
+- [x] The new combined-date and legacy-route fallback regressions were
+  observed failing before their fixes and passing afterward. Broader
+  project-wide Red-Green-Refactor evidence is incomplete.
 - [ ] The published commit history does not show a complete
-  Red-Green-Refactor sequence; the current local regression changes are
-  uncommitted. Do not fabricate retrospective commits.
+  Red-Green-Refactor sequence. Do not fabricate retrospective commits.
 - [x] Backend/frontend tests, TypeScript checks, builds, Prisma validation,
   and YAML parsing passed; no `.only` or `.skip` test markers were found.
 - [x] Existing project history and descriptive commit messages were reviewed.
   No history was rewritten.
-- [ ] AI trailer audit: seven published `origin/master` commits have a Copilot
-  trailer; `19ead41` has established AI assistance but no trailer. AI
-  involvement is unestablished for `5f372a9`, four later documentation
-  commits, and six commits on the open draft PR branch; none has a trailer.
-  The seven existing trailers have one blank line before them, not the
-  assessment's requested two.
+- [ ] AI trailer audit: the merged history contains 22 commits. Nine have
+  Copilot trailers; only `f6ba4c1` uses two blank lines. `8cdd370` has one
+  blank line; seven older trailers also have one. Thirteen commits have no
+  trailer; `19ead41` is established AI-assisted, while involvement in
+  `5f372a9`, four original documentation commits, and six pre-existing PR
+  commits is unestablished. Published history was not rewritten.
 - [ ] The author must be prepared to discuss AI use in an interview.
 
 ## Required documentation and submission deliverables
@@ -98,35 +98,40 @@ deployed. Do not treat this local pass as a production pass.
   README, not complete ChatGPT/Copilot exports. Export every assessment
   conversation in original form, or provide complete copies if a tool cannot
   export it; redact only credentials/private data.
-- [x] A public GitHub repository exists and is reachable read-only. The
-  original local `master` remains four commits behind `origin/master`; the
-  reconciled candidate's first commit was pushed to the PR branch as
-  `8cdd370`.
+- [x] A public GitHub repository exists. The original local `master` remains
+  at `350725b` with its user changes preserved; published `master` now
+  contains the merged work.
 - [x] A separate candidate worktree was created from PR #1 head `94aa770`.
-  The preserved local patch was reconciled there; all 38 intended changed
-  paths are included and no conflicts remain.
-- [x] PR #1's title/body were updated and the draft was marked ready. Its first
-  Sourcery check completed successfully but left three review threads. Two
-  findings are fixed in the candidate; the idempotency limitation is
-  documented for the reviewer.
-- [ ] Push the verified review follow-up, complete the PR review, and merge.
-  Then deploy and recheck the live API; `GET /api/events/search` returned HTTP
-  404 before deployment.
+  The preserved local patch was reconciled there; the merged PR contains 39
+  reviewed paths and no conflicts remain.
+- [x] PR #1 was updated, marked ready, reviewed, and merged as
+  `0c64ecbef6b011d7c7961ab8730f9b18303eaf04`. Sourcery's two actionable
+  findings were fixed; the idempotency request was explicitly documented as
+  a scoped follow-up and its thread resolved.
+- [x] Render deployment completed automatically. Live frontend, backend
+  health, event listing, and `GET /api/events/search` were verified after
+  deployment.
+- [ ] The deployed registration/login and booking/cancellation lifecycle
+  still require a dedicated authorized test account and event.
 - [ ] Confirm the original assessment receipt date to verify the requirement
   that the first repository commit postdate receipt; the local checkout alone
   does not establish when the PDF was received.
-- [ ] The optional live app is deployed and responds, but the assessment
-  search API route and full deployed booking lifecycle remain unverified.
+- [x] The live app and assessment search API route are verified. The deployed
+  booking lifecycle remains unverified because safe production test access
+  was unavailable.
 
 ## Final safety
 
 - [x] Test database is a dedicated local PostgreSQL database; the integration
   suite cleaned up its own test records.
 - [x] No production event or booking was changed.
+- [x] The post-merge read-only checks created or modified no production
+  account, event, or booking. An earlier live registration check created a
+  synthetic account that remains undeleted; cleanup is blocked pending Render
+  admin/database access (see `TEST_REPORT.md`).
 - [x] No `.env` or credential file is tracked; only `.env.example` files are
   tracked.
-- [x] The original `master` worktree remains preserved and unstaged; the
-  verified candidate's first commit is on the PR branch and review follow-up
-  changes remain isolated there.
-- [ ] Update the documentation again with the actual merge, deployment, and
-  live-endpoint results after those actions complete.
+- [x] The original `master` worktree remains preserved and unstaged; no
+  production account, event, or booking was modified in this run.
+- [x] `TEST_REPORT.md` and this checklist record post-merge deployment
+  evidence and remaining blockers. The README points to the test report.
