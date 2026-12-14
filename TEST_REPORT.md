@@ -215,16 +215,18 @@ disabled booking controls for sold-out and started events. These local UI,
 API, database, and automated checks do **not** establish a successful
 booking against the deployed production service.
 
-The final local regression run also verified the assignment-compatible API
-contracts and inclusive UTC `startDate`/`endDate` search filters. Backend
+The pre-review local regression snapshot also verified the
+assignment-compatible API contracts and inclusive UTC `startDate`/`endDate`
+search filters. Backend
 route/repository/validator tests cover the canonical booking `{ tickets }`,
 add-seats `{ seats }`, search `/events/search`, update `PUT /events/:id`,
 and booking-history `/bookings/me` contracts while retaining legacy
 compatibility. Frontend contract tests cover the corresponding client routes
 and payloads. A PUT CORS preflight regression test passed. The added
 date-range, contract, and preflight regressions were observed failing before
-their fixes and passing afterward. The final frontend count is 36 and the
-final backend count is 195.
+their fixes and passing afterward. That earlier snapshot had 36 frontend and
+195 backend tests. The latest post-review counts are 42 frontend and 196
+backend tests, as listed at the top of this report.
 
 The local responsive check measured a 320 CSS-pixel viewport without
 horizontal overflow. This is a local browser check, not a deployed-device

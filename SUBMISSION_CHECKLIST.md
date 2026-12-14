@@ -125,9 +125,13 @@ production booking/cancellation lifecycle remain unverified.
 - [x] Test database is a dedicated local PostgreSQL database; the integration
   suite cleaned up its own test records.
 - [x] No production event or booking was changed.
+- [x] The post-merge read-only checks created or modified no production
+  account, event, or booking. An earlier live registration check created a
+  synthetic account that remains undeleted; cleanup is blocked pending Render
+  admin/database access (see `TEST_REPORT.md`).
 - [x] No `.env` or credential file is tracked; only `.env.example` files are
   tracked.
 - [x] The original `master` worktree remains preserved and unstaged; no
   production account, event, or booking was modified in this run.
-- [x] `README.md`, `TEST_REPORT.md`, and this checklist record post-merge
-  deployment evidence and remaining blockers.
+- [x] `TEST_REPORT.md` and this checklist record post-merge deployment
+  evidence and remaining blockers. The README points to the test report.
