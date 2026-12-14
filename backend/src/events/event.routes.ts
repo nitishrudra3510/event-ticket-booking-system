@@ -32,7 +32,6 @@ export function createEventRouter(
   router.post("/", authenticate, requireAdmin, controller.create);
   router.put("/:id", authenticate, requireAdmin, controller.update);
   router.patch("/:id", authenticate, requireAdmin, controller.update);
-  router.put("/:id", authenticate, requireAdmin, controller.update);
   router.delete("/:id", authenticate, requireAdmin, controller.remove);
   router.post(
     "/:id/add-seats",
@@ -41,7 +40,6 @@ export function createEventRouter(
     controller.addSeats
   );
   router.post("/:id/seats", authenticate, requireAdmin, controller.addSeats);
-  router.post("/:id/add-seats", authenticate, requireAdmin, controller.addSeats);
 
   return router;
 }

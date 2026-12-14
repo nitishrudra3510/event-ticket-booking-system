@@ -124,6 +124,23 @@ describe("event validators", () => {
       });
     });
 
+    it("accepts an exact date together with date-range bounds", () => {
+      expect(
+        validateEventQuery({
+          date: "2030-04-15",
+          startDate: "2030-04-01",
+          endDate: "2030-04-30"
+        })
+      ).toEqual({
+        valid: true,
+        value: {
+          date: "2030-04-15",
+          startDate: "2030-04-01",
+          endDate: "2030-04-30"
+        }
+      });
+    });
+
     it.each([
       [{ date: "2030-02-30" }],
       [{ startDate: "2030-02-30" }],

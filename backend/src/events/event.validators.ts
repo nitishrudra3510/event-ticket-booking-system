@@ -335,9 +335,6 @@ export function validateEventQuery(
 
   if (Object.hasOwn(input, "date")) {
     if (!isValidCalendarDate(input.date)) return { valid: false };
-    if (Object.hasOwn(input, "startDate") || Object.hasOwn(input, "endDate")) {
-      return { valid: false };
-    }
     filters.date = input.date;
   }
 

@@ -1,17 +1,19 @@
 # Test Report
 
-Latest full verification, run on 2026-12-14 in an isolated worktree based on
-PR #1 head `94aa770`, after reconciling the preserved local changes:
+Latest full verification, run on 2026-12-14 in the isolated PR candidate
+after resolving the first Sourcery review findings:
 
 | Command | Result |
 | --- | --- |
-| `cd backend && npm test -- --runInBand` | **PASS** — 20 suites, 195 tests |
+| `cd backend && npm test -- --runInBand` | **PASS** — 20 suites, 196 tests |
 | `cd backend && npm run test:integration` | **PASS** — 1 suite, 17 PostgreSQL integration tests |
 | `cd backend && npm run prisma:generate` | **PASS** — generated ignored Prisma client required by the clean worktree |
 | `cd backend && npx tsc --noEmit -p tsconfig.test.json` | **PASS** |
 | `cd backend && npm run build` | **PASS** |
 | `cd backend && npx prisma validate` | **PASS** |
-| `cd frontend && npm test` | **PASS** — 2 test files, 36 tests |
+| `cd backend && npm test -- --runInBand tests/events.validators.test.ts` | **PASS** — 1 suite, 32 tests |
+| `cd frontend && npm test` | **PASS** — 2 test files, 42 tests |
+| `cd frontend && npm test -- src/test/services/assignment-contracts.test.ts` | **PASS** — 1 file, 11 tests |
 | `cd frontend && npm run typecheck` | **PASS** |
 | `cd frontend && VITE_API_BASE_URL=https://event-ticket-booking-system-r366.onrender.com/api npm run build` | **PASS** |
 | `ruby -e 'require "yaml"; YAML.load_file("render.yaml"); puts "render.yaml valid"'` | **PASS** |
@@ -19,24 +21,23 @@ PR #1 head `94aa770`, after reconciling the preserved local changes:
 
 The candidate's first backend test/typecheck attempt could not find the
 ignored generated Prisma client. Running `npm run prisma:generate` resolved
-that clean-worktree setup issue; the complete backend tests, integration
-tests, type check, build, and Prisma validation then passed.
+that clean-worktree setup issue. A later integration run used the guarded
+local `TEST_DATABASE_URL` and `JWT_SECRET`; all 17 integration tests passed,
+with cleanup verified on the dedicated test database.
 
 ## Follow-up verification (2026-12-14)
 
-After comparing the local worktree with the live draft PR and remote branches,
-targeted regressions were rerun:
+Before the first candidate push, these targeted regressions were run:
 
 | Command/check | Result |
 | --- | --- |
 | `cd backend && npm test -- --runInBand tests/assignment-routes.test.ts tests/events.validators.test.ts tests/events.repository.test.ts tests/cors.test.ts` | **PASS** — 4 suites, 54 tests |
-| `cd frontend && npm test -- src/test/services/assignment-contracts.test.ts` | **PASS** — 1 file, 5 tests |
 | Live backend `GET /health` | **PASS** — HTTP 200 |
 | Live backend `GET /api/events` | **PASS** — HTTP 200 |
 | Live backend `GET /api/events/search` | **FAIL** — HTTP 404; not deployed |
 
-Remote refs are unchanged: `origin/master` is `aaebda9` and
-`origin/assignment-api-compatibility` is `94aa770`. Draft PR #1 changes five
+At the initial comparison, `origin/master` was `aaebda9` and
+`origin/assignment-api-compatibility` was `94aa770`. Draft PR #1 changed five
 backend files (`app.ts`, booking controller/routes, event controller/routes)
 and contains no regression tests. The local worktree has equivalent route
 functionality with separate authenticated event-booking routing and stricter
@@ -47,13 +48,33 @@ created from the PR head, the local patch was applied with three-way context,
 and seven conflicts were resolved by retaining the reviewed local
 implementations and updated documentation. No conflicts remain. The original
 `master` branch remains at `350725b`; its dirty changes and intended
-documentation updates are preserved and unstaged. The isolated candidate
-contains the verified changes staged for its first new commit. This records
-the state before the authorized push/merge/deployment steps.
+documentation updates are preserved and unstaged.
 
 `cd backend && npm test -- --listTests` lists the normal unit/route suites and
 excludes `bookings.postgres.test.ts`. `cd backend && npm run test:integration
 -- --listTests` selects only that PostgreSQL integration suite.
+
+## Pull request review follow-up
+
+The first pushed candidate commit, `8cdd370`, passed the Sourcery review
+check, which raised three comments. Two findings were fixed in the current
+candidate and verified with regression coverage:
+
+- The frontend now falls back to the existing event list, booking, booking
+  history, PATCH update, and seat-add routes when a newer endpoint returns
+  HTTP 404. Date-range fallback filtering is applied client-side. Non-404
+  errors are propagated. The assignment-contract suite passes 11 tests.
+- `validateEventQuery` now accepts exact-date and date-range filters together;
+  the validator suite passes 32 tests.
+
+The idempotency comment is not implemented in this assessment change. Safe
+deduplication of both bookings and admin seat additions needs a persisted
+idempotency-key contract and database migration, neither of which is part of
+the assignment API contract. The limitation is being disclosed in the PR
+thread rather than silently treated as fixed.
+
+At this point the follow-up fixes are local to the isolated candidate and
+have not yet been pushed. The original `master` worktree remains preserved.
 
 ## Assessment source and first-commit date
 

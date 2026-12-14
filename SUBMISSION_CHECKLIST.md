@@ -98,14 +98,20 @@ deployed. Do not treat this local pass as a production pass.
   README, not complete ChatGPT/Copilot exports. Export every assessment
   conversation in original form, or provide complete copies if a tool cannot
   export it; redact only credentials/private data.
-- [x] A public GitHub repository exists and is reachable read-only. Current
-  local worktree changes are not pushed, and local `master` is four commits
-  behind `origin/master`.
+- [x] A public GitHub repository exists and is reachable read-only. The
+  original local `master` remains four commits behind `origin/master`; the
+  reconciled candidate's first commit was pushed to the PR branch as
+  `8cdd370`.
 - [x] A separate candidate worktree was created from PR #1 head `94aa770`.
   The preserved local patch was reconciled there; all 38 intended changed
   paths are included and no conflicts remain.
-- [ ] Update and merge PR #1, then deploy the verified merge. The live
-  `GET /api/events/search` route returned HTTP 404 before deployment.
+- [x] PR #1's title/body were updated and the draft was marked ready. Its first
+  Sourcery check completed successfully but left three review threads. Two
+  findings are fixed in the candidate; the idempotency limitation is
+  documented for the reviewer.
+- [ ] Push the verified review follow-up, complete the PR review, and merge.
+  Then deploy and recheck the live API; `GET /api/events/search` returned HTTP
+  404 before deployment.
 - [ ] Confirm the original assessment receipt date to verify the requirement
   that the first repository commit postdate receipt; the local checkout alone
   does not establish when the PDF was received.
@@ -119,7 +125,8 @@ deployed. Do not treat this local pass as a production pass.
 - [x] No production event or booking was changed.
 - [x] No `.env` or credential file is tracked; only `.env.example` files are
   tracked.
-- [x] The original `master` worktree remains preserved and unstaged; a
-  separate verified candidate contains the staged changes for PR #1.
+- [x] The original `master` worktree remains preserved and unstaged; the
+  verified candidate's first commit is on the PR branch and review follow-up
+  changes remain isolated there.
 - [ ] Update the documentation again with the actual merge, deployment, and
   live-endpoint results after those actions complete.

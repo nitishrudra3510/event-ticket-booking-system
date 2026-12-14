@@ -13,6 +13,12 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" }
 });
 
+export function isMissingApiRoute(error: unknown): boolean {
+  return (
+    axios.isAxiosError<ApiErrorBody>(error) && error.response?.status === 404
+  );
+}
+
 api.interceptors.request.use((config) => {
   const isPublicAuthRequest =
     config.url?.startsWith("/auth/login") ||

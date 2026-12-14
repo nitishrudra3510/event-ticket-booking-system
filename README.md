@@ -235,8 +235,11 @@ after its production build.
 
 The root [`render.yaml`](render.yaml) prepares the existing backend Web Service
 and frontend Static Site. Both services set `autoDeployTrigger: commit`, so
-commits on their connected branch trigger automatic deployments. Do not sync
-Blueprint changes or trigger deployments as part of this audit.
+commits on their connected branch trigger automatic deployments. After a
+verified merge, confirm that both deployments complete and test the live API
+routes; a successful health check alone is not sufficient. See
+[`TEST_REPORT.md`](TEST_REPORT.md) for deployment evidence and outstanding
+verification.
 
 The backend service uses root directory `backend`, build command
 `npm install --include=dev && npm run prisma:generate && npm run build`, start
