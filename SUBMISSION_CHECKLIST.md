@@ -60,8 +60,10 @@ production booking/cancellation lifecycle remain unverified.
 - [x] Local browser flow verified registration/login, search, booking, booking
   history, cancellation, and inventory changes. A 320 CSS-pixel viewport had
   no horizontal overflow; this is not a full device/browser matrix.
-- [x] Screenshots in `screenshots/` show actual local application screens and
-  clearly synthetic local test data; they are not production screenshots.
+- [x] Screenshots in `screenshots/` show local application screens and
+  synthetic local test data; they are not production screenshots. Visual
+  review found several new captures are partial or clipped, so screenshots
+  are illustrative rather than standalone verification evidence.
 
 ## TDD, code quality, and version control
 
@@ -74,12 +76,11 @@ production booking/cancellation lifecycle remain unverified.
   and YAML parsing passed; no `.only` or `.skip` test markers were found.
 - [x] Existing project history and descriptive commit messages were reviewed.
   No history was rewritten.
-- [ ] AI trailer audit: the merged history contains 22 commits. Nine have
-  Copilot trailers; only `f6ba4c1` uses two blank lines. `8cdd370` has one
-  blank line; seven older trailers also have one. Thirteen commits have no
-  trailer; `19ead41` is established AI-assisted, while involvement in
-  `5f372a9`, four original documentation commits, and six pre-existing PR
-  commits is unestablished. Published history was not rewritten.
+- [ ] AI trailer audit: published `master` at `fbed3a8` contains 25 commits;
+  11 have Copilot trailers and 14 do not. Three trailer blocks have two blank
+  lines; eight have one. `19ead41` is established AI-assisted but lacks a
+  trailer. AI involvement in `5f372a9` and the identified documentation and
+  PR-branch commits is unestablished. Published history was not rewritten.
 - [ ] The author must be prepared to discuss AI use in an interview.
 
 ## Required documentation and submission deliverables
@@ -94,13 +95,37 @@ production booking/cancellation lifecycle remain unverified.
   them from production evidence.
 - [x] `TEST_REPORT.md` records test/build results, local lifecycle evidence,
   live checks, blockers, and Git/export status.
-- [ ] Original AI history is missing. `prompts/` contains only an inventory
-  README, not complete ChatGPT/Copilot exports. Export every assessment
-  conversation in original form, or provide complete copies if a tool cannot
-  export it; redact only credentials/private data.
-- [x] A public GitHub repository exists. The original local `master` remains
-  at `350725b` with its user changes preserved; published `master` now
-  contains the merged work.
+- [x] Current dirty-worktree verification passed: backend 20 suites / 197
+  tests, PostgreSQL integration 17 tests, frontend 2 files / 43 tests,
+  backend/frontend type checks and builds, Prisma validation, Render YAML
+  validation, and `git diff --check`.
+- [x] A regression for combining exact date with a date range was observed
+  failing before the fix and passed afterward.
+- [x] Live read-only recheck on 2026-12-14 returned HTTP 200 for frontend,
+  backend health, event listing, and event search. The current event/search
+  responses contained zero upcoming matches; no production writes were made.
+- [x] `prompts/` contains a sanitized Copilot transcript derivative and a
+  ChatGPT context summary. Neither is an original export. The Copilot raw JSON
+  is intentionally absent; do not restore or publish it.
+- [ ] Official ChatGPT and complete original Copilot exports remain
+  unavailable. Provide original records privately if the assessment requires
+  them; do not substitute summaries for exports.
+- [x] `AI_USAGE.md`, `AI_EVIDENCE_CHECKLIST.md`, and `prompts/README.md`
+  accurately describe the available evidence and its limits.
+- [x] The deleted `prompts/AI_CHAT_HISTORY_README.md` is replaced by
+  `prompts/README.md`; current documentation references point to the
+  replacement, and its useful export-search and manual-export details have
+  been preserved.
+- [x] The deleted `screenshots/login-page.png` was a misleading registration
+  screenshot and is not used as a login image. References were corrected;
+  `login-page-e2e.png` is explicitly identified as a partial sign-in capture.
+- [x] The public GitHub repository contains the merged PRs; branch
+  `final-submission-review` is based on `fbed3a8`, matching `origin/master`.
+- [ ] This conflict review did not stage, commit, push, or merge. Working-tree
+  conflict markers were resolved and verification passed. The Git index
+  remains unmerged because staging is prohibited for this task; no conflict
+  resolution was staged. The pre-existing staged deletion of
+  `screenshots/login-page.png` was preserved.
 - [x] A separate candidate worktree was created from PR #1 head `94aa770`.
   The preserved local patch was reconciled there; the merged PR contains 39
   reviewed paths and no conflicts remain.
