@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
 import type { Express } from "express";
 import jwt from "jsonwebtoken";
 import request from "supertest";
@@ -261,6 +262,30 @@ describe("Booking APIs with PostgreSQL", () => {
     expect(
       await database().event.findUnique({ where: { id: event.id } })
     ).toMatchObject({ availableSeats: 2 });
+  });
+
+  it("rejects booking a sold-out event without changing its inventory", async () => {
+    const event = await createEvent({ totalSeats: 3 });
+    await database().event.update({
+      where: { id: event.id },
+      data: { availableSeats: 0 }
+    });
+
+    const response = await book(regularUser, event.id, 1);
+    const persistedEvent = await database().event.findUnique({
+      where: { id: event.id }
+    });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("INSUFFICIENT_SEATS");
+    expect(
+      await database().booking.count({ where: { eventId: event.id } })
+    ).toBe(0);
+    expect(persistedEvent).toMatchObject({
+      totalSeats: 3,
+      availableSeats: 0
+    });
+    expect(persistedEvent?.availableSeats).toBeLessThanOrEqual(3);
   });
 
   it("lists only the authenticated user's bookings with event details", async () => {

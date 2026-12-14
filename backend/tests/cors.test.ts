@@ -121,7 +121,7 @@ describe("CORS configuration", () => {
     const response = await request(app)
       .options("/api/events")
       .set("Origin", productionFrontendOrigin)
-      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Method", "PUT")
       .set("Access-Control-Request-Headers", "authorization,content-type");
 
     expect(response.status).toBe(204);
@@ -131,7 +131,7 @@ describe("CORS configuration", () => {
     const allowedMethods =
       response.headers["access-control-allow-methods"].split(", ");
     expect(allowedMethods).toEqual(
-      expect.arrayContaining(["GET", "POST", "PATCH", "DELETE", "OPTIONS"])
+      expect.arrayContaining(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
     );
     expect(
       response.headers["access-control-allow-headers"]

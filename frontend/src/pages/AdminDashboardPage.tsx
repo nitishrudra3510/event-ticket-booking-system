@@ -24,7 +24,8 @@ const emptyDraft = {
   name: "",
   venue: "",
   category: "",
-  date: "",
+  startDate: "",
+  endDate: "",
   minPrice: "",
   maxPrice: ""
 };
@@ -52,7 +53,8 @@ export function AdminDashboardPage() {
     if (draft.name.trim()) next.name = draft.name.trim();
     if (draft.venue.trim()) next.venue = draft.venue.trim();
     if (draft.category.trim()) next.category = draft.category.trim();
-    if (draft.date) next.date = draft.date;
+    if (draft.startDate) next.startDate = draft.startDate;
+    if (draft.endDate) next.endDate = draft.endDate;
     if (draft.minPrice !== "") next.minPrice = Number(draft.minPrice);
     if (draft.maxPrice !== "") next.maxPrice = Number(draft.maxPrice);
     setFilters(next);
@@ -126,7 +128,7 @@ export function AdminDashboardPage() {
                 Filter event history
               </h3>
               <p className="text-xs text-slate-500">
-                Search by name, venue, category, date, or ticket price
+                Search by name, venue, category, date range, or ticket price
               </p>
             </div>
           </div>
@@ -150,11 +152,18 @@ export function AdminDashboardPage() {
               onChange={(event) => setDraft({ ...draft, category: event.target.value })}
             />
             <TextField
-              id="history-date"
-              label="Event date"
+              id="history-start-date"
+              label="From date"
               type="date"
-              value={draft.date}
-              onChange={(event) => setDraft({ ...draft, date: event.target.value })}
+              value={draft.startDate}
+              onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
+            />
+            <TextField
+              id="history-end-date"
+              label="To date"
+              type="date"
+              value={draft.endDate}
+              onChange={(event) => setDraft({ ...draft, endDate: event.target.value })}
             />
             <TextField
               id="history-min-price"

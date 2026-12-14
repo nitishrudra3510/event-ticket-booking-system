@@ -19,6 +19,8 @@ export interface EventSearchFilters {
   venue?: string;
   category?: string;
   date?: string;
+  startDate?: string;
+  endDate?: string;
   minPrice?: number;
   maxPrice?: number;
 }

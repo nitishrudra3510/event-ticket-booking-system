@@ -109,8 +109,25 @@ describe("event validators", () => {
 
     });
 
+    it("accepts inclusive start and end dates for a search range", () => {
+      expect(
+        validateEventQuery({
+          startDate: "2030-04-01",
+          endDate: "2030-04-30"
+        })
+      ).toEqual({
+        valid: true,
+        value: {
+          startDate: "2030-04-01",
+          endDate: "2030-04-30"
+        }
+      });
+    });
+
     it.each([
       [{ date: "2030-02-30" }],
+      [{ startDate: "2030-02-30" }],
+      [{ endDate: "2030-04-01", startDate: "2030-04-02" }],
       [{ minPrice: "-1" }],
       [{ maxPrice: "not-a-price" }],
       [{ minPrice: "100", maxPrice: "50" }]

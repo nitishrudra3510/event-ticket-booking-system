@@ -26,6 +26,8 @@ const allowedQueryFields = new Set([
   "venue",
   "category",
   "date",
+  "startDate",
+  "endDate",
   "minPrice",
   "maxPrice"
 ]);
@@ -333,7 +335,24 @@ export function validateEventQuery(
 
   if (Object.hasOwn(input, "date")) {
     if (!isValidCalendarDate(input.date)) return { valid: false };
+    if (Object.hasOwn(input, "startDate") || Object.hasOwn(input, "endDate")) {
+      return { valid: false };
+    }
     filters.date = input.date;
+  }
+
+  for (const key of ["startDate", "endDate"] as const) {
+    if (!Object.hasOwn(input, key)) continue;
+    if (!isValidCalendarDate(input[key])) return { valid: false };
+    filters[key] = input[key];
+  }
+
+  if (
+    filters.startDate !== undefined &&
+    filters.endDate !== undefined &&
+    filters.startDate > filters.endDate
+  ) {
+    return { valid: false };
   }
 
   for (const key of ["minPrice", "maxPrice"] as const) {

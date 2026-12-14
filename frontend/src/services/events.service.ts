@@ -37,7 +37,7 @@ export async function listEvents(
   filters: EventFilters = {},
   options?: { signal?: AbortSignal }
 ): Promise<Event[]> {
-  const response = await api.get<EventsResponse>("/events", {
+  const response = await api.get<EventsResponse>("/events/search", {
     params: filters,
     signal: options?.signal
   });
@@ -74,7 +74,7 @@ export async function updateEvent(
   id: string,
   input: Partial<CreateEventInput>
 ): Promise<Event> {
-  const response = await api.patch<EventResponse>(`/events/${id}`, input);
+  const response = await api.put<EventResponse>(`/events/${id}`, input);
   return response.data.data.event;
 }
 
@@ -86,8 +86,8 @@ export async function addEventSeats(
   id: string,
   quantity: number
 ): Promise<Event> {
-  const response = await api.post<EventResponse>(`/events/${id}/seats`, {
-    quantity
+  const response = await api.post<EventResponse>(`/events/${id}/add-seats`, {
+    seats: quantity
   });
   return response.data.data.event;
 }

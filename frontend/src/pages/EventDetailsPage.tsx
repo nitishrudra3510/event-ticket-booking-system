@@ -154,13 +154,23 @@ export function EventDetailsPage() {
           <div className="my-5 border-t border-slate-100" />
 
           {isSoldOut ? (
-            <p role="status" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">
-              This event is sold out.
-            </p>
+            <div className="space-y-3">
+              <p role="status" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">
+                This event is sold out.
+              </p>
+              <Button className="w-full" type="button" disabled>
+                Sold out
+              </Button>
+            </div>
           ) : hasStarted ? (
-            <p role="status" className="rounded-xl bg-slate-100 p-3 text-sm font-semibold text-slate-700">
-              Booking is closed because this event has started.
-            </p>
+            <div className="space-y-3">
+              <p role="status" className="rounded-xl bg-slate-100 p-3 text-sm font-semibold text-slate-700">
+                Booking is closed because this event has started.
+              </p>
+              <Button className="w-full" type="button" disabled>
+                Booking closed
+              </Button>
+            </div>
           ) : (
             <form onSubmit={submitBooking} className="space-y-4">
               <TextField

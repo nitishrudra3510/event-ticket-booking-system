@@ -13,15 +13,14 @@ export async function createBooking(
   eventId: string,
   quantity: number
 ): Promise<Booking> {
-  const response = await api.post<BookingResponse>("/bookings", {
-    eventId,
-    quantity
+  const response = await api.post<BookingResponse>(`/events/${eventId}/book`, {
+    tickets: quantity
   });
   return response.data.data.booking;
 }
 
 export async function listMyBookings(): Promise<Booking[]> {
-  const response = await api.get<BookingsResponse>("/bookings");
+  const response = await api.get<BookingsResponse>("/bookings/me");
   return response.data.data.bookings;
 }
 

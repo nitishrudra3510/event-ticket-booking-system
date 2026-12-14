@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { describe, expect, it, jest } from "@jest/globals";
 import { BookingValidationError } from "../src/bookings/booking.errors";
 import { BookingService } from "../src/bookings/booking.service";
 import type {

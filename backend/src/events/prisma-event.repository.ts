@@ -29,11 +29,17 @@ function buildEventWhere(
 ): Prisma.EventWhereInput {
   const startsAt: Prisma.DateTimeFilter = {};
 
-  if (filters.date) {
-    const [year, month, day] = filters.date.split("-").map(Number);
+  const startDate = filters.date ?? filters.startDate;
+  const endDate = filters.date ?? filters.endDate;
+
+  if (startDate) {
+    const [year, month, day] = startDate.split("-").map(Number);
     const dateStart = new Date(Date.UTC(year, month - 1, day));
-    const dateEnd = new Date(dateStart.getTime() + 24 * 60 * 60 * 1000);
     startsAt.gte = dateStart;
+  }
+  if (endDate) {
+    const [year, month, day] = endDate.split("-").map(Number);
+    const dateEnd = new Date(Date.UTC(year, month - 1, day + 1));
     startsAt.lt = dateEnd;
   }
 

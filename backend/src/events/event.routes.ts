@@ -30,9 +30,16 @@ export function createEventRouter(
   router.get("/search", controller.listUpcoming);
   router.get("/", controller.listUpcoming);
   router.post("/", authenticate, requireAdmin, controller.create);
+  router.put("/:id", authenticate, requireAdmin, controller.update);
   router.patch("/:id", authenticate, requireAdmin, controller.update);
   router.put("/:id", authenticate, requireAdmin, controller.update);
   router.delete("/:id", authenticate, requireAdmin, controller.remove);
+  router.post(
+    "/:id/add-seats",
+    authenticate,
+    requireAdmin,
+    controller.addSeats
+  );
   router.post("/:id/seats", authenticate, requireAdmin, controller.addSeats);
   router.post("/:id/add-seats", authenticate, requireAdmin, controller.addSeats);
 

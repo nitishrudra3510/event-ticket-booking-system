@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "@jest/globals";
 import { validateCreateBookingInput } from "../src/bookings/booking.validators";
 
 describe("validateCreateBookingInput", () => {

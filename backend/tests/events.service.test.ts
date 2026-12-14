@@ -144,6 +144,22 @@ describe("EventService", () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it("rejects updating an event to a duplicate code", async () => {
+    const repository = createRepository();
+    repository.findByCode.mockResolvedValueOnce({
+      ...existingEvent,
+      id: "event-2",
+      code: "EVT-2030-002"
+    });
+    const service = new EventService(repository);
+
+    await expect(
+      service.update(existingEvent.id, { code: "EVT-2030-002" })
+    ).rejects.toBeInstanceOf(EventConflictError);
+    expect(repository.findByCode).toHaveBeenCalledWith("EVT-2030-002");
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
   it("preserves already-booked seats when changing total seats", async () => {
     const repository = createRepository();
     const service = new EventService(repository);

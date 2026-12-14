@@ -297,6 +297,36 @@ describe("event management routes", () => {
     expect(eventService.listUpcoming).toHaveBeenCalledWith({});
   });
 
+  it("returns an empty event list when there are no upcoming events", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    process.env.NODE_ENV = "production";
+    process.env.FRONTEND_URL = "https://tickets.example.test";
+
+    try {
+      const { app, eventService } = createFixture();
+      eventService.listUpcoming.mockResolvedValueOnce([]);
+
+      const response = await request(app).get("/api/events");
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ data: { events: [] } });
+      expect(eventService.listUpcoming).toHaveBeenCalledWith({});
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+
+      if (previousFrontendUrl === undefined) {
+        delete process.env.FRONTEND_URL;
+      } else {
+        process.env.FRONTEND_URL = previousFrontendUrl;
+      }
+    }
+  });
+
   it.each([
     ["name", "Technology"],
     ["venue", "Main"],
