@@ -28,8 +28,9 @@ commands, counts, and evidence.
 - [x] `GET /api/bookings/me` returns the authenticated user's bookings; local
   route and UI checks passed.
 - [x] `POST /api/bookings/:id/cancel` allows only the booking owner before
-  event start; cancellation status, seat restoration, and duplicate
-  cancellation behavior passed local checks.
+  event start for eligible unpaid bookings; successfully paid bookings require
+  the separate admin refund workflow. Cancellation status, seat restoration,
+  and duplicate cancellation behavior passed local checks.
 - [x] Events have unique IDs and event codes, name/title, venue, category,
   date/time, ticket price, and seat capacity.
 - [x] Duplicate event codes are rejected on create/update; invalid ticket
@@ -40,6 +41,18 @@ commands, counts, and evidence.
   cancellation, cancelled status, and exact seat restoration are covered.
 - [x] Error responses and authorization are exercised in route and service
   tests. CORS preflight permits the required `PUT` method.
+- [x] Razorpay order/signature/webhook primitives and idempotency records are
+  implemented without live credentials. Unpaid reservations expire after
+  15 minutes; late captures for cancelled bookings are flagged for refund.
+- [x] Each purchased seat receives an individual ticket QR; admin
+  verification/check-in and authorized PDF downloads are implemented.
+  External provider and browser-download verification remains outstanding.
+- [x] Verified payment, cancellation, payment failure, and refund transitions
+  enqueue idempotent email records transactionally. Paid-booking confirmation
+  is sent only after capture verification. A bounded retry worker is covered
+  with mocked SMTP; real SMTP delivery remains unverified.
+- [x] Admin analytics and frontend charts use real database aggregates;
+  no fake values are used.
 
 **Deployment evidence:** after PR #1 was merged, the live frontend and backend
 both loaded successfully. `GET /api/events/search` returned HTTP 200 with the
@@ -95,10 +108,12 @@ production booking/cancellation lifecycle remain unverified.
   them from production evidence.
 - [x] `TEST_REPORT.md` records test/build results, local lifecycle evidence,
   live checks, blockers, and Git/export status.
-- [x] Current dirty-worktree verification passed: backend 20 suites / 197
-  tests, PostgreSQL integration 17 tests, frontend 2 files / 43 tests,
-  backend/frontend type checks and builds, Prisma validation, Render YAML
-  validation, and `git diff --check`.
+- [x] Latest local security/regression audit verification passed: backend
+  25 suites / 242 tests, PostgreSQL integration 18 tests, frontend 2 files /
+  49 tests, backend/frontend builds and type checks, Prisma validation,
+  test-database migrations, and `git diff --check`. Mocked SMTP tests cover
+  notification retries; external SMTP/Razorpay remain unverified. See
+  `TEST_REPORT.md` for exact commands and limitations.
 - [x] A regression for combining exact date with a date range was observed
   failing before the fix and passed afterward.
 - [x] Live read-only recheck on 2026-12-14 returned HTTP 200 for frontend,
@@ -121,11 +136,9 @@ production booking/cancellation lifecycle remain unverified.
   `login-page-e2e.png` is explicitly identified as a partial sign-in capture.
 - [x] The public GitHub repository contains the merged PRs; branch
   `final-submission-review` is based on `fbed3a8`, matching `origin/master`.
-- [ ] This conflict review did not stage, commit, push, or merge. Working-tree
-  conflict markers were resolved and verification passed. The Git index
-  remains unmerged because staging is prohibited for this task; no conflict
-  resolution was staged. The pre-existing staged deletion of
-  `screenshots/login-page.png` was preserved.
+- [x] The prior conflict-resolution review found no remaining conflict
+  markers. This audit confirms there are no staged or unmerged paths; it did
+  not stage, commit, push, or merge any changes.
 - [x] A separate candidate worktree was created from PR #1 head `94aa770`.
   The preserved local patch was reconciled there; the merged PR contains 39
   reviewed paths and no conflicts remain.
@@ -160,3 +173,24 @@ production booking/cancellation lifecycle remain unverified.
   production account, event, or booking was modified in this run.
 - [x] `TEST_REPORT.md` and this checklist record post-merge deployment
   evidence and remaining blockers. The README points to the test report.
+
+## Remaining production-readiness blockers
+
+- [x] Pending-payment expiry and seat restoration are implemented and covered
+  by unit tests. Verify the scheduled job in a deployed staging environment.
+- [x] Full refunds, admin refund review, and late-capture refund-required
+  tracking are implemented and locally tested. Partial refunds remain
+  unsupported; ambiguous provider outcomes stay pending to prevent duplicate
+  refunds. Admins can reconcile provider refund status without creating a
+  second refund; live provider reconciliation remains unverified.
+- [x] Separate per-attendee ticket QR generation and check-in are implemented
+  and covered by tests.
+- [x] Wire transactional notification outbox records into verified payment,
+  cancellation, payment failure, and refund transitions; bounded retry and
+  webhook deduplication have local test coverage.
+- [ ] Verify Razorpay refunds, payment/webhook idempotency, and SMTP behavior
+  using dedicated test credentials. No provider credentials or external
+  integration test were used in this audit; ambiguous refunds need operator
+  reconciliation, and SMTP delivery is at-least-once across process crashes.
+- [ ] Complete staging verification after external configuration is available.
+  No staging deployment is approved or claimed by the current audit.

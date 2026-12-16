@@ -20,7 +20,16 @@ export interface BookingRecord {
   eventId: string;
   quantity: number;
   totalPrice: number;
-  status: "CONFIRMED" | "CANCELLED";
+  status: "CONFIRMED" | "CANCELLED" | "PENDING_PAYMENT";
+  paymentStatus?:
+    | "CREATED"
+    | "PENDING"
+    | "SUCCESS"
+    | "FAILED"
+    | "REFUNDED"
+    | "REFUND_REQUIRED"
+    | "REFUND_PENDING"
+    | null;
   createdAt: Date;
   updatedAt: Date;
   event: BookingEventDetails;

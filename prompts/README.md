@@ -10,6 +10,9 @@
 - [`chatgpt-context-record.md`](chatgpt-context-record.md) summarizes ChatGPT
   context available during this work. It is not an original transcript or an
   account export.
+- The production-upgrade specification supplied in current ChatGPT context is
+  recorded only as a copied user prompt in the context record. It is not a
+  generated ChatGPT response or an original export.
 
 ## Files not present
 

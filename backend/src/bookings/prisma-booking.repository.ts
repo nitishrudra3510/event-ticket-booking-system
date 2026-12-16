@@ -1,10 +1,12 @@
 import { Prisma, type PrismaClient } from "../generated/prisma/client";
+import { enqueueEmailNotification } from "../email/email.service";
 import { MAX_SEAT_COUNT } from "../events/event.types";
 import {
   BookingAlreadyCancelledError,
   BookingEventNotFoundError,
   BookingEventStartedError,
   BookingInsufficientSeatsError,
+  BookingRefundRequiredError,
   BookingSeatInvariantError,
   BookingValidationError
 } from "./booking.errors";
@@ -14,6 +16,8 @@ import type {
 } from "./booking.types";
 
 const bookingWithEvent = {
+  payment: { select: { status: true } },
+  user: { select: { email: true } },
   event: {
     select: {
       id: true,
@@ -42,6 +46,7 @@ function toBookingRecord(booking: BookingWithEvent): BookingRecord {
     quantity: booking.quantity,
     totalPrice: booking.totalPrice.toNumber(),
     status: booking.status,
+    paymentStatus: booking.payment?.status ?? null,
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
     event: {
@@ -141,15 +146,41 @@ export class PrismaBookingRepository implements BookingRepository {
       if (booking.status === "CANCELLED") {
         throw new BookingAlreadyCancelledError();
       }
+      const payment = await transaction.payment.findUnique({
+        where: { bookingId },
+        select: { status: true }
+      });
+      if (payment?.status === "SUCCESS") {
+        throw new BookingRefundRequiredError();
+      }
       if (booking.event.startsAt <= now || booking.event.startsAt <= new Date()) {
         throw new BookingEventStartedError();
+      }
+
+      if (payment && ["CREATED", "PENDING"].includes(payment.status)) {
+        const markedFailed = await transaction.payment.updateMany({
+          where: {
+            bookingId,
+            status: { in: ["CREATED", "PENDING"] }
+          },
+          data: { status: "FAILED" }
+        });
+        if (markedFailed.count === 0) {
+          const currentPayment = await transaction.payment.findUnique({
+            where: { bookingId },
+            select: { status: true }
+          });
+          if (currentPayment?.status === "SUCCESS") {
+            throw new BookingRefundRequiredError();
+          }
+        }
       }
 
       const cancelled = await transaction.booking.updateMany({
         where: {
           id: bookingId,
           userId,
-          status: "CONFIRMED"
+          status: { in: ["CONFIRMED", "PENDING_PAYMENT"] }
         },
         data: { status: "CANCELLED" }
       });
@@ -196,6 +227,13 @@ export class PrismaBookingRepository implements BookingRepository {
       if (updatedBooking.event.startsAt <= new Date()) {
         throw new BookingEventStartedError();
       }
+
+      await enqueueEmailNotification(transaction, {
+        bookingId: updatedBooking.id,
+        eventKey: `event:BOOKING_CANCELLED:${updatedBooking.id}`,
+        recipient: updatedBooking.user.email,
+        type: "BOOKING_CANCELLED"
+      });
 
       return toBookingRecord(updatedBooking);
     });

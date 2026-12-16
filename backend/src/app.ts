@@ -15,6 +15,17 @@ import type {
 } from "./events/event.types";
 import { sendApiError } from "./http/api-error";
 import { createCorsMiddleware } from "./http/cors";
+import {
+  createPaymentRouter,
+  createPaymentWebhookRouter
+} from "./payments/payment.routes";
+import type { PaymentService } from "./payments/payment.service";
+import { createTicketRouter } from "./tickets/ticket.routes";
+import type { TicketService } from "./tickets/ticket.service";
+import { createAnalyticsRouter } from "./analytics/analytics.routes";
+import type { AnalyticsService } from "./analytics/analytics.service";
+import pinoHttp from "pino-http";
+import { randomUUID } from "node:crypto";
 
 export interface AppOptions {
   loginRateLimitStore?: Store;
@@ -27,6 +38,19 @@ export interface AppOptions {
     service: BookingServiceContract;
     jwtSecret: string;
   };
+  payments?: {
+    service: PaymentService;
+    jwtSecret: string;
+  };
+  tickets?: {
+    service: TicketService;
+    jwtSecret: string;
+  };
+  analytics?: {
+    service: AnalyticsService;
+    jwtSecret: string;
+  };
+  readinessCheck?: () => Promise<void>;
 }
 
 function isMalformedJson(error: unknown): boolean {
@@ -49,11 +73,56 @@ export function createApp(
   if (process.env.NODE_ENV === "production") {
     app.set("trust proxy", 1);
   }
+  app.use(
+    pinoHttp({
+      level: process.env.LOG_LEVEL ?? "info",
+      genReqId(request) {
+        const supplied = request.headers["x-request-id"];
+        return typeof supplied === "string" &&
+          /^[\w.:-]{1,128}$/.test(supplied)
+          ? supplied
+          : randomUUID();
+      },
+      serializers: {
+        req(request) {
+          return {
+            id: request.id,
+            method: request.method,
+            url: request.url.split("?", 1)[0]
+          };
+        }
+      }
+    })
+  );
+  app.use((request, response, next) => {
+    response.setHeader("x-request-id", String(request.id));
+    next();
+  });
   app.use(helmet());
   app.use(createCorsMiddleware());
+  if (options.payments) {
+    app.use(
+      "/api/payments/webhook",
+      express.raw({ type: "application/json", limit: "64kb" }),
+      createPaymentWebhookRouter(options.payments.service)
+    );
+  }
   app.use(express.json({ limit: "10kb" }));
   app.get("/health", (_request, response) => {
     response.status(200).json({ status: "ok" });
+  });
+  app.get("/ready", async (_request, response) => {
+    try {
+      await options.readinessCheck?.();
+      response.status(200).json({ status: "ready" });
+    } catch {
+      sendApiError(
+        response,
+        503,
+        "NOT_READY",
+        "Service dependencies are unavailable"
+      );
+    }
   });
   app.use(
     "/api/auth",
@@ -86,6 +155,27 @@ export function createApp(
         )
       );
     }
+  }
+  if (options.payments) {
+    app.use(
+      "/api/payments",
+      createPaymentRouter(options.payments.service, options.payments.jwtSecret)
+    );
+  }
+  if (options.tickets) {
+    app.use(
+      "/api/tickets",
+      createTicketRouter(options.tickets.service, options.tickets.jwtSecret)
+    );
+  }
+  if (options.analytics) {
+    app.use(
+      "/api/admin/analytics",
+      createAnalyticsRouter(
+        options.analytics.service,
+        options.analytics.jwtSecret
+      )
+    );
   }
 
   const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {

@@ -20,6 +20,11 @@ export function isMissingApiRoute(error: unknown): boolean {
   );
 }
 
+export function getApiErrorCode(error: unknown): string | undefined {
+  if (!axios.isAxiosError<ApiErrorBody>(error)) return undefined;
+  return error.response?.data?.error?.code;
+}
+
 api.interceptors.request.use((config) => {
   const isPublicAuthRequest =
     config.url?.startsWith("/auth/login") ||

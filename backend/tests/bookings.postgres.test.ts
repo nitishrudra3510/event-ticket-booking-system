@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import type { Express } from "express";
 import jwt from "jsonwebtoken";
 import request from "supertest";
@@ -11,6 +11,9 @@ import { createPrismaClient } from "../src/db/prisma";
 import { getTestDatabaseUrl } from "../src/db/test-database-url";
 import { BookingService } from "../src/bookings/booking.service";
 import { PrismaBookingRepository } from "../src/bookings/prisma-booking.repository";
+import { PaymentService } from "../src/payments/payment.service";
+
+jest.setTimeout(30000);
 
 type TestUser = {
   id: string;
@@ -156,6 +159,7 @@ describe("Booking APIs with PostgreSQL", () => {
   it("persists a booking, calculates its price, and reduces available seats", async () => {
     const event = await createEvent({ totalSeats: 10, ticketPrice: 12.5 });
     const response = await book(regularUser, event.id, 3);
+    const bookingId = response.body.data.booking.id as string;
 
     expect(response.status).toBe(201);
     expect(response.body.data.booking).toMatchObject({
@@ -181,6 +185,42 @@ describe("Booking APIs with PostgreSQL", () => {
     expect(persisted?.totalPrice.toNumber()).toBe(37.5);
     expect(persisted?.createdAt).toBeInstanceOf(Date);
     expect(updatedEvent?.availableSeats).toBe(7);
+    await expect(
+      database().emailNotification.findMany({
+        where: { bookingId },
+        select: { type: true, eventKey: true, status: true }
+      })
+    ).resolves.toEqual([]);
+  });
+
+  it("does not expire a successful payment or restore its reserved seats", async () => {
+    const event = await createEvent({ totalSeats: 8 });
+    const created = await book(regularUser, event.id, 2);
+    const bookingId = created.body.data.booking.id as string;
+    await database().payment.create({
+      data: {
+        bookingId,
+        providerOrderId: `order_${randomUUID()}`,
+        providerPaymentId: `pay_${randomUUID()}`,
+        amount: created.body.data.booking.totalPrice,
+        currency: "INR",
+        status: "SUCCESS",
+        expiresAt: new Date(Date.now() - 60_000)
+      }
+    });
+
+    const expired = await new PaymentService(database(), {})
+      .expirePendingPayments();
+    const [payment, booking, updatedEvent] = await Promise.all([
+      database().payment.findUnique({ where: { bookingId } }),
+      database().booking.findUnique({ where: { id: bookingId } }),
+      database().event.findUnique({ where: { id: event.id } })
+    ]);
+
+    expect(expired).toBe(0);
+    expect(payment?.status).toBe("SUCCESS");
+    expect(booking?.status).toBe("CONFIRMED");
+    expect(updatedEvent?.availableSeats).toBe(6);
   });
 
   it("rejects unauthenticated booking, listing, and cancellation requests", async () => {
@@ -368,6 +408,15 @@ describe("Booking APIs with PostgreSQL", () => {
       persisted?.createdAt.getTime() ?? 0
     );
     expect(updatedEvent?.availableSeats).toBe(6);
+    await expect(
+      database().emailNotification.findMany({
+        where: { bookingId },
+        select: { type: true, status: true }
+      })
+    ).resolves.toContainEqual({
+      type: "BOOKING_CANCELLED",
+      status: "PENDING"
+    });
   });
 
   it("rejects cancellation after the event starts without restoring seats", async () => {

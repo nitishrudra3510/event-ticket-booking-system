@@ -15,6 +15,43 @@ enum UserRole {
 enum BookingStatus {
   CONFIRMED
   CANCELLED
+  PENDING_PAYMENT
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+  REFUND_REQUIRED
+  REFUND_PENDING
+}
+
+enum TicketStatus {
+  ACTIVE
+  CHECKED_IN
+  CANCELLED
+  REFUNDED
+  EXPIRED
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  PROCESSING
+}
+
+enum NotificationType {
+  BOOKING_CONFIRMED
+  PAYMENT_CONFIRMED
+  BOOKING_CANCELLED
+  PAYMENT_FAILED
+  PAYMENT_REFUNDED
+  REFUND_PENDING
+  REFUND_REQUIRED
+  REFUND_FAILED
 }
 
 model User {
@@ -49,17 +86,95 @@ model Event {
 }
 
 model Booking {
-  id         String        @id @default(uuid()) @db.Uuid
-  userId     String        @db.Uuid
-  eventId    String        @db.Uuid
-  quantity   Int
-  totalPrice Decimal       @db.Decimal(10, 2)
-  status     BookingStatus @default(CONFIRMED)
-  user       User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  event      Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
-  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime      @updatedAt @db.Timestamptz(3)
+  id              String               @id @default(uuid()) @db.Uuid
+  bookingReference String              @unique @default(cuid())
+  userId          String               @db.Uuid
+  eventId         String               @db.Uuid
+  quantity        Int
+  totalPrice      Decimal              @db.Decimal(10, 2)
+  status          BookingStatus        @default(CONFIRMED)
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  event           Event                @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  payment         Payment?
+  tickets         Ticket[]
+  notifications   EmailNotification[]
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
 
   @@index([userId, createdAt])
   @@index([eventId, status])
+}
+
+model Payment {
+  id                  String        @id @default(uuid()) @db.Uuid
+  bookingId           String        @unique @db.Uuid
+  booking             Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  provider            String        @default("RAZORPAY")
+  providerOrderId     String?       @unique
+  providerPaymentId   String?       @unique
+  providerRefundId    String?       @unique
+  amount              Decimal       @db.Decimal(10, 2)
+  currency            String        @default("INR")
+  status              PaymentStatus @default(CREATED)
+  expiresAt           DateTime?     @db.Timestamptz(3)
+  refundedAt          DateTime?     @db.Timestamptz(3)
+  failureCode         String?
+  failureDescription  String?
+  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([status, expiresAt])
+  @@index([providerPaymentId])
+}
+
+model Ticket {
+  id         String       @id @default(uuid()) @db.Uuid
+  bookingId  String       @db.Uuid
+  ticketNumber Int        @default(1)
+  booking    Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  token      String       @unique
+  status     TicketStatus @default(ACTIVE)
+  checkedInAt DateTime?   @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@index([status])
+  @@index([bookingId])
+  @@unique([bookingId, ticketNumber])
+}
+
+model EmailNotification {
+  id        String             @id @default(uuid()) @db.Uuid
+  bookingId String             @db.Uuid
+  booking   Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  eventKey  String             @unique
+  type      NotificationType
+  status    NotificationStatus @default(PENDING)
+  attempts  Int                @default(0)
+  recipient String
+  providerMessageId String?
+  lastError String?
+  sentAt    DateTime?          @db.Timestamptz(3)
+  nextAttemptAt DateTime       @default(now()) @db.Timestamptz(3)
+  processingAt DateTime?       @db.Timestamptz(3)
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@index([bookingId, type])
+  @@index([status, createdAt])
+  @@index([status, nextAttemptAt, createdAt])
+}
+
+model PaymentWebhookEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  provider       String   @default("RAZORPAY")
+  eventId        String
+  providerPaymentId String?
+  providerOrderId   String?
+  processedAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@index([providerOrderId])
+  @@index([providerPaymentId])
 }

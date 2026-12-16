@@ -26,11 +26,21 @@ export interface Event {
 
 export interface Booking {
   id: string;
+  bookingReference?: string;
   userId: string;
   eventId: string;
   quantity: number;
   totalPrice: number;
-  status: "CONFIRMED" | "CANCELLED";
+  status: "CONFIRMED" | "CANCELLED" | "PENDING_PAYMENT";
+  paymentStatus?:
+    | "CREATED"
+    | "PENDING"
+    | "SUCCESS"
+    | "FAILED"
+    | "REFUNDED"
+    | "REFUND_REQUIRED"
+    | "REFUND_PENDING"
+    | null;
   createdAt: string;
   updatedAt: string;
   event: Pick<
