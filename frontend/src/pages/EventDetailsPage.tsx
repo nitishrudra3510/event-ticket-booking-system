@@ -11,9 +11,14 @@ import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/FormField";
 import { useAuth } from "../context/AuthContext";
 import { formatAmount, formatDate } from "../components/EventCard";
-import { getApiErrorMessage } from "../services/api";
-import { createBooking } from "../services/bookings.service";
+import { getApiErrorCode, getApiErrorMessage } from "../services/api";
+import { cancelBooking, createBooking } from "../services/bookings.service";
 import { listEvents } from "../services/events.service";
+import {
+  createPaymentOrder,
+  loadRazorpayCheckout,
+  verifyPayment
+} from "../services/payments.service";
 import type { Event } from "../types/api";
 
 export function EventDetailsPage() {
@@ -95,7 +100,73 @@ export function EventDetailsPage() {
     setIsBooking(true);
     try {
       const booking = await createBooking(event.id, quantity);
-      navigate("/booking/confirmation", { state: { booking } });
+      try {
+        const order = await createPaymentOrder(booking.id);
+        if (!order.keyId) {
+          await cancelBooking(booking.id);
+          setBookingError("Payment is unavailable. The unpaid booking was cancelled; no ticket was issued.");
+          return;
+        }
+        if (!(await loadRazorpayCheckout()) || !window.Razorpay) {
+          await cancelBooking(booking.id);
+          setBookingError("Checkout could not be loaded. The unpaid booking was cancelled; no ticket was issued.");
+          return;
+        }
+        const checkout = new window.Razorpay({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: "Event Ticket Booking",
+          description: `${event.title} (${booking.quantity} ticket${booking.quantity === 1 ? "" : "s"})`,
+          order_id: order.orderId,
+          handler: async (response) => {
+            try {
+              await verifyPayment({
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature
+              });
+              navigate("/booking/confirmation", {
+                state: { booking, paymentStatus: "SUCCESS" }
+              });
+            } catch (requestError) {
+              setBookingError(
+                getApiErrorMessage(
+                  requestError,
+                  "Payment verification failed. Do not retry until the payment status is confirmed."
+                )
+              );
+            }
+          },
+          modal: {
+            ondismiss: () =>
+              navigate("/booking/confirmation", {
+                state: { booking, paymentStatus: "PENDING" }
+              })
+          }
+        });
+        checkout.open();
+      } catch (requestError) {
+        if (getApiErrorCode(requestError) === "PAYMENT_ORDER_FAILED") {
+          setBookingError(
+            getApiErrorMessage(
+              requestError,
+              "Payment order creation failed; the unpaid booking was cancelled."
+            )
+          );
+          return;
+        }
+        try {
+          await cancelBooking(booking.id);
+          setBookingError(
+            `${getApiErrorMessage(requestError, "Payment could not be started.")} The unpaid booking was cancelled.`
+          );
+        } catch (cancelError) {
+          setBookingError(
+            `${getApiErrorMessage(requestError, "Payment could not be started.")} The booking could not be cancelled automatically; check My Bookings before retrying. ${getApiErrorMessage(cancelError, "")}`
+          );
+        }
+      }
     } catch (requestError) {
       setBookingError(getApiErrorMessage(requestError, "Your booking could not be completed."));
     } finally {

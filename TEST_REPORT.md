@@ -1,6 +1,6 @@
 # Test Report
 
-## Current status (2026-12-14, after merge and deployment)
+## Published deployment snapshot (2026-12-14; historical)
 
 PR #1 was merged to `master` on 2026-12-14. GitHub reports merge commit
 `0c64ecbef6b011d7c7961ab8730f9b18303eaf04`, with PR head
@@ -8,9 +8,9 @@ PR #1 was merged to `master` on 2026-12-14. GitHub reports merge commit
 Documentation PR #2 was subsequently merged as
 `fbed3a8ba2d4d1c74ad0c732ffdabdf12c4bcdc2`. The current local checkout is
 on `final-submission-review` at the same commit as `origin/master`; the saved
-stash remains intact. Local worktree changes are not published. The text
-conflict markers have been reconciled and verified, but the index still has
-unmerged entries because this review was not authorized to stage resolutions.
+stash remains intact. Local worktree changes from the later production-readiness
+audit are not published. The later audit has not staged, committed, pushed,
+merged, or deployed any changes.
 
 Post-merge live checks:
 
@@ -32,18 +32,74 @@ accounts, and bookings were not modified. The previously created synthetic
 production account remains unlocated and not deleted because Render/database
 admin access is unavailable; see the pre-merge account-cleanup evidence below.
 
-## Current uncommitted-worktree verification (2026-12-14)
+## Current security/regression audit (local-only)
 
-These commands were run against the local worktree based on
+The local implementation now reserves checkout bookings as
+`PENDING_PAYMENT`, expires unpaid reservations after 15 minutes, and restores
+their seats atomically. Verified captures create one ticket per purchased
+attendee. Signed webhooks are deduplicated; late captures for cancelled
+bookings are marked `REFUND_REQUIRED` and do not issue tickets. Admins can view
+refunds requiring attention and initiate eligible full refunds; provider-pending
+refunds remain visible for reconciliation. The audit also made check-in
+single-use under concurrent requests, escaped email-template HTML, constrained
+request IDs, removed query strings from request logs, and kept failed payments
+from appearing confirmed in the frontend. Verified-payment, cancellation,
+payment-failure, and refund transitions now enqueue notification outbox
+records inside their database transactions. Paid-booking confirmation is sent
+only after payment capture verification. A separate worker retries SMTP
+delivery at most five times with bounded backoff, uses deterministic event
+keys to dedupe webhook retries, recovers stale processing records, and logs
+redacted error types. SMTP delivery is tested with mocks only. The expiry
+scheduler reports failures through structured logs without including
+connection details. The final pre-commit audit also removed the cancellation
+action from successfully paid bookings because the backend requires a separate
+refund workflow; a frontend regression test covers this state. It also added
+an admin-only provider refund reconciliation action that reads the provider
+refund list and never creates a duplicate refund. Live reconciliation remains
+unverified without Razorpay credentials.
+
+The worktree is **not ready for staging**. Razorpay and SMTP integrations were
+not tested with provider credentials. Partial refunds are unsupported;
+ambiguous provider refund outcomes remain pending for operator reconciliation
+to avoid duplicate financial refunds. SMTP delivery is at-least-once if a
+process fails after the provider accepts a message but before the outbox marks
+it sent. These limitations are not presented as verified production behavior.
+
+No production endpoint or database was contacted during this audit. The
+payment, expiry, refund, multi-ticket, and email-outbox migrations were applied
+only to the guarded local `event_ticket_booking_test` database. The protected
+`backend/tests/events.routes.test.ts` file was not modified. No files were
+staged, committed, pushed, merged, or deployed; the pre-existing stash remains.
+
+| Command/check | Result |
+| --- | --- |
+| `cd backend && npm test -- --runInBand --silent` | **PASS** — 25 suites, 242 tests |
+| `cd backend && npm run test:integration` | **PASS** — 1 suite, 18 PostgreSQL integration tests against the guarded local test database |
+| `cd frontend && npm test` | **PASS** — 2 files, 49 tests |
+| `cd backend && npm run build` | **PASS** |
+| `cd backend && npx tsc --noEmit -p tsconfig.test.json` | **PASS** |
+| `cd frontend && npm run typecheck` | **PASS** |
+| `cd frontend && VITE_API_BASE_URL=https://api.example.test/api npm run build` | **PASS** — Vite reports a 797.89 KB minified bundle advisory |
+| `cd backend && npx prisma validate` | **PASS** |
+| `cd backend && npx prisma migrate status` with `DATABASE_URL` overridden to the guarded local `TEST_DATABASE_URL` | **PASS** — all 10 migrations applied to `event_ticket_booking_test` |
+| `git diff --check` | **PASS** |
+
+Razorpay and SMTP credentials were not used. Mocked SMTP tests cover delivery,
+failure, retry limits, stale-worker recovery, and duplicate event processing;
+no real email was sent. No live payment, webhook, refund, or production
+booking flow was tested. The frontend build URL above is a non-production
+placeholder used only to satisfy the production-build URL validation.
+
+## Prior conflict-resolution verification (historical snapshot 2026-12-14)
+
+These commands were run against the earlier local worktree based on
 `final-submission-review` at `fbed3a8`, matching `origin/master`. Local
-changes are not deployed or published. The test results include the resolved
-working-tree contents; Git still reports unmerged index entries because no
-conflict resolution was staged. The pre-existing staged deletion of
-`screenshots/login-page.png` remains untouched.
+changes were not deployed or published. These results predate the current
+security/regression audit; they are retained as a historical snapshot.
 
 | Command | Result |
 | --- | --- |
-| `npm --prefix backend test -- --runInBand` | **PASS** — 20 suites, 197 tests |
+| `npm --prefix backend test -- --runInBand` | **PASS** — 22 suites, 202 tests |
 | `npm --prefix backend run test:integration -- --runInBand` | **PASS** — 1 suite, 17 PostgreSQL integration tests |
 | `npm --prefix frontend test` | **PASS** — 2 files, 43 tests |
 | `npm --prefix backend run build` | **PASS** |
@@ -55,6 +111,46 @@ conflict resolution was staged. The pre-existing staged deletion of
 | `VITE_API_BASE_URL=https://event-ticket-booking-system-r366.onrender.com/api npm --prefix frontend run build` | **PASS** |
 | Render YAML validation with Ruby | **PASS** |
 | `git diff --check` | **PASS** |
+
+## Production-upgrade implementation verification (2026-12-14)
+
+The following production-oriented features were implemented behind safe
+configuration boundaries:
+
+- Razorpay order creation with server-trusted amounts and HMAC signature
+  verification.
+- Razorpay webhook signature verification and duplicate webhook event
+  idempotency.
+- Prisma `Payment`, `Ticket`, `EmailNotification`, and
+  `PaymentWebhookEvent` models plus a migration applied only to the dedicated
+  local test database.
+- QR ticket generation, admin verification/check-in, and PDF downloads
+  authorized by booking ownership or the admin role.
+- Nodemailer configuration and duplicate-safe notification records. SMTP
+  delivery is disabled until valid SMTP credentials are supplied.
+- Admin analytics for real booking counts, pending payments, successful
+  payment revenue, and event-wise bookings.
+- Pino structured request logging and `/ready` database readiness checks.
+- Frontend payment checkout integration, QR display, PDF download controls,
+  and analytics charts.
+
+Actual verification:
+
+| Command/check | Result |
+| --- | --- |
+| `npm --prefix backend test -- --runInBand` | **PASS** — 22 suites, 202 tests |
+| `npm --prefix backend run test:integration -- --runInBand` | **PASS** — 1 suite, 17 PostgreSQL integration tests |
+| `npm --prefix backend run build` | **PASS** |
+| `cd backend && npx tsc --noEmit && npx prisma validate` | **PASS** |
+| `npm --prefix frontend test` | **PASS** — 2 files, 43 tests |
+| `npm --prefix frontend run typecheck` | **PASS** |
+| `VITE_API_BASE_URL=https://event-ticket-booking-system-r366.onrender.com/api npm --prefix frontend run build` | **PASS**; Vite reported only a bundle-size advisory |
+| Prisma migration status against `event_ticket_booking_test` | **PASS** — database schema up to date |
+
+Razorpay and SMTP credentials are intentionally not present. The application
+returns `PAYMENT_NOT_CONFIGURED` or keeps email delivery disabled until valid
+test-mode credentials are supplied. No external payment, webhook, or email
+transaction was run.
 
 The integration test target was verified without displaying connection
 credentials: `TEST_DATABASE_URL` points to local `event_ticket_booking_test`,
@@ -284,8 +380,8 @@ and payloads. A PUT CORS preflight regression test passed. The added
 date-range, contract, and preflight regressions were observed failing before
 their fixes and passing afterward. That earlier snapshot had 36 frontend and
 195 backend tests. The later isolated PR-candidate snapshot had 42 frontend
-and 196 backend tests. The current uncommitted worktree passes 43 frontend and
-197 backend tests, recorded in the current-worktree section above.
+and 196 backend tests. The production-upgrade worktree passes 43 frontend and
+202 backend tests, recorded in the implementation verification section above.
 
 The local responsive check measured a 320 CSS-pixel viewport without
 horizontal overflow. This is a local browser check, not a deployed-device

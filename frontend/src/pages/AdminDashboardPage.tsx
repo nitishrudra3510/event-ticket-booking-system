@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarPlus,
   Pencil,
@@ -18,6 +18,14 @@ import { useAdminEventHistory } from "../hooks/useEvents";
 import { getApiErrorMessage } from "../services/api";
 import { addEventSeats, deleteEvent } from "../services/events.service";
 import type { Event, EventFilters } from "../types/api";
+import { getAdminAnalytics, type AnalyticsSummary } from "../services/analytics.service";
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  getAdminRefunds,
+  reconcileRefund,
+  refundPayment,
+  type AdminRefundRequest
+} from "../services/payments.service";
 
 const emptyFilters: EventFilters = {};
 const emptyDraft = {
@@ -42,6 +50,45 @@ export function AdminDashboardPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(routeNotice ?? null);
+  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+  const [refunds, setRefunds] = useState<AdminRefundRequest[]>([]);
+  const [refundsError, setRefundsError] = useState<string | null>(null);
+  const [refundTarget, setRefundTarget] = useState<AdminRefundRequest | null>(null);
+  const [isRefunding, setIsRefunding] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getAdminAnalytics()
+      .then((summary) => {
+        if (active) setAnalytics(summary);
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setAnalyticsError(
+            getApiErrorMessage(requestError, "Analytics could not be loaded.")
+          );
+        }
+      });
+    void getAdminRefunds()
+      .then((items) => {
+        if (active) {
+          setRefunds(items);
+          setRefundsError(null);
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setRefundsError(
+            getApiErrorMessage(requestError, "Refund requests could not be loaded.")
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function selectTimeframe(timeframe: "upcoming" | "past") {
     setSelectedTab(timeframe);
@@ -81,6 +128,50 @@ export function AdminDashboardPage() {
     }
   }
 
+  async function confirmRefund() {
+    if (!refundTarget) return;
+    setIsRefunding(true);
+    setRefundError(null);
+    try {
+      const result = await refundPayment(refundTarget.paymentId);
+      setNotice(
+        result.status === "REFUNDED"
+          ? `Refund completed for ${refundTarget.bookingReference}.`
+          : `Refund submitted for ${refundTarget.bookingReference}; provider confirmation is pending.`
+      );
+      setRefundTarget(null);
+      void getAdminRefunds()
+        .then((items) => {
+          setRefunds(items);
+          setRefundsError(null);
+        })
+        .catch((requestError: unknown) => {
+          setRefundsError(
+            getApiErrorMessage(requestError, "Refund requests could not be refreshed.")
+          );
+        });
+    } catch (requestError) {
+      setRefundError(getApiErrorMessage(requestError, "The refund could not be processed."));
+    } finally {
+      setIsRefunding(false);
+    }
+  }
+
+  async function reconcilePendingRefund(refund: AdminRefundRequest) {
+    setRefundError(null);
+    try {
+      await reconcileRefund(refund.paymentId);
+      setNotice(`Refund status reconciled for ${refund.bookingReference}.`);
+      const items = await getAdminRefunds();
+      setRefunds(items);
+      setRefundsError(null);
+    } catch (requestError) {
+      setRefundError(
+        getApiErrorMessage(requestError, "The refund status could not be reconciled.")
+      );
+    }
+  }
+
   return (
     <div className="space-y-8">
       <header className="flex flex-col justify-between gap-5 rounded-[2rem] bg-slate-950 p-6 text-white sm:flex-row sm:items-end sm:p-9">
@@ -95,6 +186,101 @@ export function AdminDashboardPage() {
           Create event
         </LinkButton>
       </header>
+
+      <section aria-labelledby="analytics-title" className="space-y-4">
+        <div>
+          <h2 id="analytics-title" className="text-2xl font-black">Analytics</h2>
+          <p className="mt-1 text-sm text-slate-600">Verified database metrics and successful payment revenue.</p>
+        </div>
+        {analyticsError ? <ErrorState message={analyticsError} /> : null}
+        {analytics ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              {[
+                ["Total bookings", analytics.totalBookings],
+                ["Confirmed", analytics.confirmedBookings],
+                ["Cancelled", analytics.cancelledBookings],
+                ["Pending payments", analytics.pendingPayments],
+                ["Refunds needing attention", analytics.refundsNeedingAttention],
+                ["Revenue", formatAmount(analytics.totalSuccessfulPaymentRevenue)]
+              ].map(([label, value]) => (
+                <article key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</p>
+                  <p className="mt-2 text-2xl font-black">{value}</p>
+                </article>
+              ))}
+            </div>
+            {analytics.eventPerformance.length > 0 ? (
+              <div className="h-72 rounded-3xl border border-slate-200 bg-white p-5">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={analytics.eventPerformance}>
+                    <XAxis dataKey="title" hide />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Bar dataKey="bookings" fill="#ea580c" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <EmptyState title="No event performance data" description="Bookings will appear here once real events are booked." />
+            )}
+          </>
+        ) : null}
+      </section>
+
+      {refundsError || refunds.length > 0 ? (
+        <section aria-labelledby="refund-queue-title" className="space-y-4">
+          <div>
+            <h2 id="refund-queue-title" className="text-2xl font-black">Refund queue</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Review late payment captures and refunds awaiting provider confirmation.
+            </p>
+          </div>
+          {refundsError ? <ErrorState message={refundsError} /> : null}
+          <div className="space-y-3">
+            {refunds.map((refund) => (
+              <article
+                key={refund.paymentId}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center"
+              >
+                <div>
+                  <p className="font-bold text-slate-950">{refund.eventTitle}</p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Booking {refund.bookingReference} · {refund.quantity}{" "}
+                    {refund.quantity === 1 ? "ticket" : "tickets"} ·{" "}
+                    {formatAmount(refund.amount)}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-amber-800">
+                    {refund.status === "REFUND_REQUIRED"
+                      ? "Refund required"
+                      : "Refund awaiting provider confirmation"}
+                  </p>
+                </div>
+                {refund.status === "REFUND_REQUIRED" ? (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => {
+                      setRefundError(null);
+                      setRefundTarget(refund);
+                    }}
+                  >
+                    Issue full refund
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void reconcilePendingRefund(refund)}
+                  >
+                    Reconcile provider status
+                  </Button>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section>
         <div className="mb-5 flex items-center justify-between gap-4">
@@ -321,6 +507,21 @@ export function AdminDashboardPage() {
             setDeleteError(null);
           }}
           onConfirm={() => void confirmDelete()}
+        />
+      ) : null}
+      {refundTarget ? (
+        <ConfirmDialog
+          title="Issue a full refund?"
+          description={`Refund ${formatAmount(refundTarget.amount)} for booking ${refundTarget.bookingReference}? This returns the full payment through the provider and cannot be undone.`}
+          confirmLabel="Issue full refund"
+          isDestructive
+          isPending={isRefunding}
+          error={refundError}
+          onCancel={() => {
+            setRefundTarget(null);
+            setRefundError(null);
+          }}
+          onConfirm={() => void confirmRefund()}
         />
       ) : null}
     </div>

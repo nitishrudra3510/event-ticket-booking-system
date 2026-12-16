@@ -10,6 +10,7 @@ import {
   BookingEventNotFoundError,
   BookingEventStartedError,
   BookingInsufficientSeatsError,
+  BookingRefundRequiredError,
   BookingSeatInvariantError,
   BookingValidationError
 } from "./booking.errors";
@@ -55,6 +56,15 @@ function handleBookingError(
       409,
       "BOOKING_ALREADY_CANCELLED",
       "Booking has already been cancelled"
+    );
+    return;
+  }
+  if (error instanceof BookingRefundRequiredError) {
+    sendApiError(
+      response,
+      409,
+      "REFUND_REQUIRED",
+      "A successful payment must be refunded before cancellation"
     );
     return;
   }

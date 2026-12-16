@@ -2,6 +2,11 @@
 
 **Source:** Current accessible ChatGPT conversation context, prior conversation summaries, and project details supplied by the user.
 
+On 2026-12-14, the user supplied a production-upgrade specification for
+Razorpay, email notifications, QR/PDF tickets, analytics, observability, and
+security hardening. That specification is a copied user prompt, not a
+ChatGPT-generated response or an original account export.
+
 This file is a factual topic summary for submission preparation. It is not a verbatim export of earlier ChatGPT chats and must not be represented as one.
 
 ## Project

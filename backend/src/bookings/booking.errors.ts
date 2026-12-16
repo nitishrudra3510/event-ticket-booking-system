@@ -33,6 +33,13 @@ export class BookingAlreadyCancelledError extends Error {
   }
 }
 
+export class BookingRefundRequiredError extends Error {
+  constructor() {
+    super("A successful payment must be refunded before cancellation");
+    this.name = "BookingRefundRequiredError";
+  }
+}
+
 export class BookingSeatInvariantError extends Error {
   constructor() {
     super("Booking seat counts could not be updated consistently");

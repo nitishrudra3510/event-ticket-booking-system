@@ -1,0 +1,4 @@
+ALTER TYPE "BookingStatus" ADD VALUE 'PENDING_PAYMENT';
+
+ALTER TABLE "Payment"
+  ALTER COLUMN "providerOrderId" DROP NOT NULL;

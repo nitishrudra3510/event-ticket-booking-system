@@ -18,6 +18,15 @@ const mocks = vi.hoisted(() => ({
   deleteEvent: vi.fn(),
   addEventSeats: vi.fn(),
   createBooking: vi.fn(),
+  createPaymentOrder: vi.fn(),
+  loadRazorpayCheckout: vi.fn(),
+  verifyPayment: vi.fn(),
+  getAdminRefunds: vi.fn(),
+  refundPayment: vi.fn(),
+  reconcileRefund: vi.fn(),
+  getAdminAnalytics: vi.fn(),
+  getTicketQr: vi.fn(),
+  downloadTicket: vi.fn(),
   listMyBookings: vi.fn(),
   cancelBooking: vi.fn()
 }));
@@ -43,6 +52,24 @@ vi.mock("../services/bookings.service", () => ({
   cancelBooking: mocks.cancelBooking
 }));
 
+vi.mock("../services/payments.service", () => ({
+  createPaymentOrder: mocks.createPaymentOrder,
+  loadRazorpayCheckout: mocks.loadRazorpayCheckout,
+  verifyPayment: mocks.verifyPayment,
+  getAdminRefunds: mocks.getAdminRefunds,
+  refundPayment: mocks.refundPayment,
+  reconcileRefund: mocks.reconcileRefund
+}));
+
+vi.mock("../services/analytics.service", () => ({
+  getAdminAnalytics: mocks.getAdminAnalytics
+}));
+
+vi.mock("../services/tickets.service", () => ({
+  getTicketQr: mocks.getTicketQr,
+  downloadTicket: mocks.downloadTicket
+}));
+
 const accessTokenKey = "event-ticket-booking.access-token";
 const userKey = "event-ticket-booking.user";
 
@@ -63,10 +90,10 @@ function renderApp(path = "/", user?: typeof regularUser | typeof adminUser) {
   );
 }
 
-function apiError(message: string) {
+function apiError(message: string, code?: string) {
   return Object.assign(new Error("Request failed"), {
     isAxiosError: true,
-    response: { status: 400, data: { error: { message } } }
+    response: { status: 400, data: { error: { message, code } } }
   });
 }
 
@@ -103,6 +130,41 @@ beforeEach(() => {
   mocks.deleteEvent.mockResolvedValue(undefined);
   mocks.addEventSeats.mockResolvedValue(eventFixture);
   mocks.createBooking.mockResolvedValue(bookingFixture);
+  mocks.createPaymentOrder.mockResolvedValue({
+    orderId: "order_test",
+    amount: 4900,
+    currency: "INR",
+    bookingReference: "BK-TEST",
+    keyId: "rzp_test_key"
+  });
+  mocks.loadRazorpayCheckout.mockResolvedValue(true);
+  mocks.getAdminRefunds.mockResolvedValue([]);
+  mocks.refundPayment.mockResolvedValue({ paymentId: "payment-1", status: "REFUNDED" });
+  mocks.reconcileRefund.mockResolvedValue({
+    paymentId: "payment-1",
+    status: "REFUND_PENDING",
+    providerRefundId: "rfnd_test"
+  });
+  mocks.getAdminAnalytics.mockResolvedValue({
+    totalBookings: 0,
+    confirmedBookings: 0,
+    cancelledBookings: 0,
+    pendingPayments: 0,
+    refundsNeedingAttention: 0,
+    totalSuccessfulPaymentRevenue: 0,
+    eventPerformance: []
+  });
+  mocks.verifyPayment.mockResolvedValue({
+    bookingId: bookingFixture.id,
+    ticketToken: "opaque-token"
+  });
+  mocks.getTicketQr.mockResolvedValue({
+    tickets: [
+      { ticketNumber: 1, dataUrl: "data:image/png;base64,one", status: "ACTIVE" },
+      { ticketNumber: 2, dataUrl: "data:image/png;base64,two", status: "ACTIVE" }
+    ]
+  });
+  mocks.downloadTicket.mockResolvedValue(undefined);
   mocks.listMyBookings.mockResolvedValue([bookingFixture]);
   mocks.cancelBooking.mockResolvedValue({ ...bookingFixture, status: "CANCELLED" });
 });
@@ -188,6 +250,67 @@ describe("route access", () => {
 
     expect(await screen.findByRole("heading", { name: "Event dashboard" })).toBeInTheDocument();
     expect(await screen.findByText("Rooftop Sessions")).toBeInTheDocument();
+  });
+
+  it("allows admins to reconcile provider refund status without creating another refund", async () => {
+    mocks.getAdminRefunds.mockResolvedValueOnce([
+      {
+        paymentId: "payment-1",
+        status: "REFUND_PENDING",
+        amount: 98,
+        currency: "INR",
+        bookingReference: "BK-TEST",
+        eventTitle: "Rooftop Sessions",
+        quantity: 2,
+        updatedAt: new Date().toISOString()
+      }
+    ]);
+    renderApp("/admin", adminUser);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reconcile provider status" })
+    );
+
+    expect(await screen.findByText("Refund status reconciled for BK-TEST.")).toBeInTheDocument();
+    expect(mocks.reconcileRefund).toHaveBeenCalledWith("payment-1");
+  });
+
+  it("lets admins submit an explicit full refund for a required refund", async () => {
+    mocks.getAdminRefunds.mockResolvedValueOnce([
+      {
+        paymentId: "payment-1",
+        status: "REFUND_REQUIRED",
+        amount: 98,
+        currency: "INR",
+        bookingReference: "BK-TEST",
+        eventTitle: "Rooftop Sessions",
+        quantity: 2,
+        updatedAt: new Date().toISOString()
+      }
+    ]);
+    mocks.refundPayment.mockResolvedValueOnce({
+      paymentId: "payment-1",
+      status: "REFUND_PENDING"
+    });
+    renderApp("/admin", adminUser);
+
+    expect(await screen.findByText("Refund required")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Issue full refund" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "This returns the full payment through the provider and cannot be undone."
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Issue full refund"
+      })
+    );
+
+    expect(
+      await screen.findByText(
+        "Refund submitted for BK-TEST; provider confirmation is pending."
+      )
+    ).toBeInTheDocument();
+    expect(mocks.refundPayment).toHaveBeenCalledWith("payment-1");
   });
 
   it("logs out and clears the stored session", async () => {
@@ -286,7 +409,39 @@ describe("event discovery", () => {
 });
 
 describe("ticket booking", () => {
-  it("validates quantity, submits a booking, and shows confirmation", async () => {
+  it("validates quantity, verifies payment, and shows confirmation", async () => {
+    Object.defineProperty(window, "Razorpay", {
+      configurable: true,
+      value: class {
+        private readonly options: {
+          handler: (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => void;
+        };
+
+        constructor(
+          options: {
+            handler: (response: {
+              razorpay_order_id: string;
+              razorpay_payment_id: string;
+              razorpay_signature: string;
+            }) => void;
+          }
+        ) {
+          this.options = options;
+        }
+
+        open() {
+          void this.options.handler({
+            razorpay_order_id: "order_test",
+            razorpay_payment_id: "payment_test",
+            razorpay_signature: "signature_test"
+          });
+        }
+      }
+    });
     renderApp(`/events/${eventFixture.id}`, regularUser);
     await screen.findByRole("heading", { name: "Rooftop Sessions" });
 
@@ -299,6 +454,12 @@ describe("ticket booking", () => {
     fireEvent.click(screen.getByRole("button", { name: "Book tickets" }));
     expect(await screen.findByRole("heading", { name: "Booking confirmed" })).toBeInTheDocument();
     expect(mocks.createBooking).toHaveBeenCalledWith(eventFixture.id, 3);
+    expect(mocks.createPaymentOrder).toHaveBeenCalledWith(bookingFixture.id);
+    expect(mocks.verifyPayment).toHaveBeenCalledWith({
+      orderId: "order_test",
+      paymentId: "payment_test",
+      signature: "signature_test"
+    });
     expect(screen.getByText("49.00")).toBeInTheDocument();
   });
 
@@ -309,6 +470,53 @@ describe("ticket booking", () => {
     fireEvent.click(screen.getByRole("button", { name: "Book tickets" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Not enough seats are available");
+  });
+
+  it("cancels the unpaid reservation when payment setup is unavailable", async () => {
+    mocks.createPaymentOrder.mockRejectedValueOnce(
+      apiError("Payment gateway is not configured")
+    );
+    renderApp(`/events/${eventFixture.id}`, regularUser);
+    await screen.findByRole("heading", { name: "Rooftop Sessions" });
+    fireEvent.click(screen.getByRole("button", { name: "Book tickets" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The unpaid booking was cancelled"
+    );
+    expect(mocks.cancelBooking).toHaveBeenCalledWith(bookingFixture.id);
+    expect(
+      screen.queryByRole("heading", { name: "Booking confirmed" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not retry cancellation when the backend already released a failed order", async () => {
+    mocks.createPaymentOrder.mockRejectedValueOnce(
+      apiError(
+        "Payment order creation failed; the unpaid booking was cancelled",
+        "PAYMENT_ORDER_FAILED"
+      )
+    );
+    renderApp(`/events/${eventFixture.id}`, regularUser);
+    await screen.findByRole("heading", { name: "Rooftop Sessions" });
+    fireEvent.click(screen.getByRole("button", { name: "Book tickets" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "the unpaid booking was cancelled"
+    );
+    expect(mocks.cancelBooking).not.toHaveBeenCalled();
+  });
+
+  it("shows a separate QR for each ticket in a multi-ticket booking", async () => {
+    mocks.listMyBookings.mockResolvedValueOnce([
+      { ...bookingFixture, paymentStatus: "SUCCESS", quantity: 2 }
+    ]);
+    renderApp("/my-bookings", regularUser);
+
+    fireEvent.click(await screen.findByRole("button", { name: "QR ticket" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByAltText(/QR ticket 1 for booking/)).toBeInTheDocument();
+    expect(screen.getByAltText(/QR ticket 2 for booking/)).toBeInTheDocument();
   });
 
   it("disables booking for sold-out events", async () => {
@@ -332,6 +540,18 @@ describe("ticket booking", () => {
 });
 
 describe("my bookings", () => {
+  it("does not offer cancellation for a successfully paid booking", async () => {
+    mocks.listMyBookings.mockResolvedValueOnce([
+      { ...bookingFixture, paymentStatus: "SUCCESS" }
+    ]);
+    renderApp("/my-bookings", regularUser);
+
+    expect(await screen.findByText("Rooftop Sessions")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel booking" })
+    ).not.toBeInTheDocument();
+  });
+
   it("lists the user's booking and requires confirmation before cancelling", async () => {
     renderApp("/my-bookings", regularUser);
     expect(await screen.findByRole("heading", { name: "My bookings" })).toBeInTheDocument();

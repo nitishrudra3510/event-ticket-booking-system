@@ -22,6 +22,22 @@ organized as independent React and Express applications backed by PostgreSQL.
   and capacity.
 - Search and filter event history, browse past and upcoming results, and page
   through matching events.
+- Review refund requests requiring action and issue eligible full refunds.
+
+### Payments and tickets
+
+- Payment orders use backend-calculated totals and remain pending until
+  provider verification. Unpaid reservations expire after 15 minutes and
+  release their seats.
+- Signed payment webhooks are deduplicated. A late capture for a cancelled
+  booking is flagged for refund and does not issue tickets.
+- Each purchased seat receives its own QR ticket; check-in is single-use, and
+  ticket PDFs and QR details are restricted to the booking owner or an admin.
+- Admins can initiate full refunds. Provider-pending or ambiguous refund
+  results require reconciliation; partial refunds are not supported.
+- The admin dashboard can reconcile a provider refund status for an existing
+  refund without issuing another refund. Live provider reconciliation requires
+  Razorpay test credentials and remains unverified locally.
 
 The public registration endpoint always creates a `USER`. There is no public
 admin-registration or role-management endpoint; an administrator account must
@@ -47,6 +63,10 @@ backend/
     bookings/             Booking and cancellation APIs
     db/                   Prisma client setup
     events/               Event management and search APIs
+    payments/             Payment orders, webhooks, expiry, and refunds
+    tickets/              Per-ticket QR, check-in, and PDF APIs
+    email/                Email templates and delivery records
+    analytics/            Administrator metrics
     http/                 Shared HTTP error handling
     middleware/           JWT and role authorization
   tests/                  Jest and Supertest tests
@@ -201,6 +221,26 @@ API_PROXY_TARGET=http://localhost:5100 npm --prefix frontend run dev
 The frontend also supports `VITE_API_BASE_URL` when using a non-proxied API
 base URL.
 
+Optional production integrations use backend-only environment variables:
+`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and
+`EMAIL_FROM`. The placeholders in `backend/.env.example` must not be replaced
+with real secrets in source control. Without Razorpay credentials, order
+creation returns `503 PAYMENT_NOT_CONFIGURED`; payment verification is also
+unavailable. The backend implements reservation expiry, signed webhook
+processing, an admin refund queue, and full-refund requests, but these provider
+flows have not been verified with Razorpay test credentials. Refunds that remain
+pending after an ambiguous provider response need reconciliation; partial
+refunds are not supported. Paid bookings are confirmed by email only after
+verified capture; cancellation, payment failure, and refund transitions enqueue
+notifications in their database transactions. A
+separate worker delivers committed outbox records and retries failures up to
+five attempts with bounded backoff; event keys prevent webhook retries from
+creating duplicate notifications. SMTP delivery remains disabled until SMTP
+configuration is supplied. Delivery was tested with mocked SMTP, not a real
+provider. A process failure after an SMTP server accepts a message but before
+the outbox records success can still result in at-least-once delivery.
+
 ## Tests, type checks, and builds
 
 Run the frontend suite, TypeScript check, and production build:
@@ -208,8 +248,11 @@ Run the frontend suite, TypeScript check, and production build:
 ```sh
 npm --prefix frontend test
 npm --prefix frontend run typecheck
-npm --prefix frontend run build
+VITE_API_BASE_URL=https://api.example.test/api npm --prefix frontend run build
 ```
+
+The `example.test` host above is only a non-production build-validation
+placeholder. Use the actual HTTPS backend `/api` URL for a deployable bundle.
 
 Run the backend suite, production TypeScript build, and test-file type check:
 
@@ -304,6 +347,14 @@ Protected requests send the access token as
 | `POST` | `/api/events/:id/book` | Authenticated user | Book the event using `{ "tickets": <positive integer> }` |
 | `GET` | `/api/bookings/me` | Authenticated user | List only the current user's bookings |
 | `POST` | `/api/bookings/:id/cancel` | Booking owner | Cancel an eligible booking |
+| `POST` | `/api/payments/orders/:bookingId` | Booking owner | Create a server-calculated Razorpay test order |
+| `POST` | `/api/payments/verify` | Booking owner | Verify the checkout signature and captured Razorpay payment |
+| `POST` | `/api/payments/webhook` | Razorpay signature | Process payment webhooks idempotently |
+| `GET` | `/api/tickets/:bookingId/qr` | Booking owner or admin | Return a QR image for an eligible confirmed ticket |
+| `GET` | `/api/tickets/:bookingId/download` | Booking owner or admin | Download a PDF ticket |
+| `POST` | `/api/tickets/verify` | Admin | Verify an opaque ticket token |
+| `POST` | `/api/tickets/check-in` | Admin | Check in a valid ticket once |
+| `GET` | `/api/admin/analytics` | Admin | Return real booking and successful-payment analytics |
 
 For compatibility, the existing `PATCH /api/events/:id`,
 `POST /api/events/:id/seats`, `POST /api/bookings`, and `GET /api/bookings`

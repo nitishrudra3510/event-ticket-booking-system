@@ -6,8 +6,12 @@ import type { Booking } from "../types/api";
 
 export function BookingConfirmationPage() {
   const location = useLocation();
-  const state = location.state as { booking?: Booking } | null;
+  const state = location.state as {
+    booking?: Booking;
+    paymentStatus?: "SUCCESS" | "PENDING";
+  } | null;
   const booking = state?.booking;
+  const isPaymentVerified = state?.paymentStatus === "SUCCESS";
 
   if (!booking) {
     return (
@@ -23,13 +27,21 @@ export function BookingConfirmationPage() {
 
   return (
     <section className="mx-auto max-w-2xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
-      <div className="bg-emerald-700 px-6 py-10 text-center text-white sm:px-10">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white text-emerald-700">
-          <Check aria-hidden="true" className="h-7 w-7" />
+      <div className={`${isPaymentVerified ? "bg-emerald-700" : "bg-amber-700"} px-6 py-10 text-center text-white sm:px-10`}>
+        <span className={`mx-auto grid h-14 w-14 place-items-center rounded-full bg-white ${isPaymentVerified ? "text-emerald-700" : "text-amber-700"}`}>
+          {isPaymentVerified ? <Check aria-hidden="true" className="h-7 w-7" /> : <Ticket aria-hidden="true" className="h-7 w-7" />}
         </span>
-        <p className="mt-5 text-sm font-bold uppercase tracking-widest text-emerald-100">You are all set</p>
-        <h1 className="mt-2 text-3xl font-black">Booking confirmed</h1>
-        <p className="mt-2 text-sm text-emerald-100">Your plans are officially on the calendar.</p>
+        <p className="mt-5 text-sm font-bold uppercase tracking-widest text-white/80">
+          {isPaymentVerified ? "Payment verified" : "Payment status not confirmed"}
+        </p>
+        <h1 className="mt-2 text-3xl font-black">
+          {isPaymentVerified ? "Booking confirmed" : "Check your booking status"}
+        </h1>
+        <p className="mt-2 text-sm text-white/80">
+          {isPaymentVerified
+            ? "Your payment was verified and your ticket is ready."
+            : "Do not retry yet. Check My Bookings or contact support to confirm the payment outcome."}
+        </p>
       </div>
       <div className="space-y-5 p-6 sm:p-10">
         <div className="flex items-start gap-4">
@@ -52,7 +64,9 @@ export function BookingConfirmationPage() {
           </div>
           <div>
             <dt className="text-slate-500">Status</dt>
-            <dd className="mt-1 font-semibold text-emerald-700">{booking.status}</dd>
+            <dd className={`mt-1 font-semibold ${isPaymentVerified ? "text-emerald-700" : "text-amber-700"}`}>
+              {isPaymentVerified ? "Payment verified" : "Payment not verified"}
+            </dd>
           </div>
           <div>
             <dt className="text-slate-500">Total</dt>
